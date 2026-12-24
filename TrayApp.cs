@@ -576,7 +576,7 @@ private void TakeActiveWindowShot()
             return "Программа записи не сообщила подробностей.";
         }
 
-        return text.Length > 900 ? text[^900..] : text;
+        return text.Length > 900 ? text.Substring(text.Length - 900) : text;
     }
 
     private void OpenHistory()

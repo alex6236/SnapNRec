@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -255,7 +255,7 @@ public sealed class MouseChord : IDisposable
                 if (isDown)
                 {
                     int button = message == WM_LBUTTONDOWN ? 1 : 2;
-                    long now = Environment.TickCount64;
+                    long now = Compat.TickMilliseconds();
                     if (button != _pendingButton && _enabled &&
                         now - _pendingTick <= ChordWindowMs &&
                         Math.Abs(info.X - _pendingX) <= ChordDistance &&
@@ -302,7 +302,7 @@ public sealed class MouseChord : IDisposable
 
             if (isDown && _enabled)
             {
-                _pendingTick = Environment.TickCount64;
+                _pendingTick = Compat.TickMilliseconds();
                 _pendingButton = message == WM_LBUTTONDOWN ? 1 : 2;
                 _pendingX = info.X;
                 _pendingY = info.Y;
@@ -336,7 +336,7 @@ public sealed class MouseChord : IDisposable
                 return;
             }
 
-            long elapsed = Environment.TickCount64 - _pendingTick;
+            long elapsed = Compat.TickMilliseconds() - _pendingTick;
             if (elapsed < ChordWindowMs - 5)
             {
                 _timer?.Change((int)(ChordWindowMs - elapsed), Timeout.Infinite);

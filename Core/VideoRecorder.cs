@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -472,7 +472,7 @@ public sealed class VideoRecorder : IDisposable
         double db = 20 * Math.Log10(Math.Max(peak, 1e-6));
         if (db > -70 && db < -12)
         {
-            double gainDb = Math.Clamp(-12 - db, 0, 12);
+            double gainDb = Compat.Clamp(-12 - db, 0, 12);
             return (float)Math.Pow(10, gainDb / 20.0);
         }
 

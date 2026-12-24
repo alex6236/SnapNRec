@@ -7,7 +7,7 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        Application.SetHighDpiMode(HighDpiMode.PerMonitorV2);
+        // Масштабирование PerMonitorV2 включается манифестом приложения (app.manifest).
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         Application.ThreadException += (_, args) => Log.Write("ThreadException: " + args.Exception);

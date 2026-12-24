@@ -180,7 +180,7 @@ internal sealed class MfVideoWriter : IDisposable
     private void AddVideoStream(int width, int height, int fps)
     {
         long bitrate = (long)width * height * fps / 8;
-        bitrate = Math.Clamp(bitrate, 2_000_000, 24_000_000);
+        bitrate = Compat.Clamp(bitrate, 2_000_000, 24_000_000);
 
         Check(MFCreateMediaType(out IntPtr outType), "создание типа видео");
         try

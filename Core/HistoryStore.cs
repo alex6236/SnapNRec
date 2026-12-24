@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Text.Json;
 using System.Text.RegularExpressions;
 
 namespace Skrinshoter.Core;
@@ -135,9 +135,33 @@ public static class HistoryStore
             if (File.Exists(FilePath))
             {
                 string json = File.ReadAllText(FilePath);
-                List<HistoryEntry>? entries = JsonSerializer.Deserialize<List<HistoryEntry>>(json);
-                if (entries != null)
+                List<object?>? items = MiniJson.ParseArray(json);
+                if (items != null)
                 {
+                    var entries = new List<HistoryEntry>();
+                    foreach (object? item in items)
+                    {
+                        if (item is not Dictionary<string, object?> map)
+                        {
+                            continue;
+                        }
+
+                        string path = MiniJson.GetString(map, "Path") ?? "";
+                        if (string.IsNullOrWhiteSpace(path))
+                        {
+                            continue;
+                        }
+
+                        DateTime savedAt = DateTime.Now;
+                        string? when = MiniJson.GetString(map, "SavedAt");
+                        if (!string.IsNullOrEmpty(when))
+                        {
+                            DateTime.TryParse(when, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out savedAt);
+                        }
+
+                        entries.Add(new HistoryEntry { Path = path, SavedAt = savedAt });
+                    }
+
                     return entries;
                 }
             }
@@ -154,7 +178,17 @@ public static class HistoryStore
         try
         {
             Directory.CreateDirectory(Dir);
-            string json = JsonSerializer.Serialize(entries, new JsonSerializerOptions { WriteIndented = true });
+            var items = new List<IEnumerable<KeyValuePair<string, object?>>>();
+            foreach (HistoryEntry entry in entries)
+            {
+                items.Add(new[]
+                {
+                    new KeyValuePair<string, object?>("Path", entry.Path),
+                    new KeyValuePair<string, object?>("SavedAt", entry.SavedAt)
+                });
+            }
+
+            string json = MiniJson.SerializeArray(items);
             File.WriteAllText(FilePath, json);
         }
         catch

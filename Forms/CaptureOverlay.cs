@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -128,7 +128,7 @@ public sealed class CaptureOverlay : Form
         _virtual = virtualBounds;
         _mode = mode;
         _settings = settings;
-        _thickness = Math.Clamp(settings.InkThickness, 1, 16);
+        _thickness = Compat.Clamp(settings.InkThickness, 1, 16);
 
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
@@ -1336,7 +1336,7 @@ public sealed class CaptureOverlay : Form
     {
         _selected = item;
         _ink = item.Color;
-        _thickness = Math.Clamp(item.Thickness, 1, 16);
+        _thickness = Compat.Clamp(item.Thickness, 1, 16);
         Invalidate();
     }
 
@@ -1402,7 +1402,7 @@ public sealed class CaptureOverlay : Form
             return;
         }
 
-        Annotation last = _items[^1];
+        Annotation last = _items[_items.Count - 1];
         _items.RemoveAt(_items.Count - 1);
         if (ReferenceEquals(_selected, last))
         {
@@ -1557,7 +1557,7 @@ public sealed class CaptureOverlay : Form
 
     private static string Preview(string text)
     {
-        return text.Length > 600 ? text[..600] + "…" : text;
+        return text.Length > 600 ? text.Substring(0, 600) + "…" : text;
     }
 
     private void CopyResult()

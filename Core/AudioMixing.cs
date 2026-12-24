@@ -157,8 +157,8 @@ internal sealed class PcmTo44100
             float l = (l0 + (l1 - l0) * frac) * gain;
             float r = (r0 + (r1 - r0) * frac) * gain;
 
-            short sl = (short)Math.Clamp((int)Math.Round(l * 32767f), -32768, 32767);
-            short sr = (short)Math.Clamp((int)Math.Round(r * 32767f), -32768, 32767);
+            short sl = (short)Compat.Clamp((int)Math.Round(l * 32767f), -32768, 32767);
+            short sr = (short)Compat.Clamp((int)Math.Round(r * 32767f), -32768, 32767);
 
             int o = outSamples * OutBlock;
             output[o] = (byte)sl;
@@ -267,8 +267,8 @@ internal sealed class MicCleaner
                 _gateGain += (target - _gateGain) * coef;
                 int l = (int)((short)(data[i] | (data[i + 1] << 8)) * _gateGain);
                 int r = (int)((short)(data[i + 2] | (data[i + 3] << 8)) * _gateGain);
-                l = Math.Clamp(l, -32768, 32767);
-                r = Math.Clamp(r, -32768, 32767);
+                l = Compat.Clamp(l, -32768, 32767);
+                r = Compat.Clamp(r, -32768, 32767);
                 data[i] = (byte)(l & 0xFF);
                 data[i + 1] = (byte)((l >> 8) & 0xFF);
                 data[i + 2] = (byte)(r & 0xFF);

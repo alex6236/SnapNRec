@@ -237,13 +237,23 @@ public static class HotkeyParser
             return false;
         }
 
-        string[] parts = text.Split('+', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (parts.Length == 0)
+        string[] raw = text.Split(new[] { '+' }, StringSplitOptions.RemoveEmptyEntries);
+        var parts = new System.Collections.Generic.List<string>(raw.Length);
+        foreach (string piece in raw)
+        {
+            string trimmed = piece.Trim();
+            if (trimmed.Length > 0)
+            {
+                parts.Add(trimmed);
+            }
+        }
+
+        if (parts.Count == 0)
         {
             return false;
         }
 
-        for (int i = 0; i < parts.Length - 1; i++)
+        for (int i = 0; i < parts.Count - 1; i++)
         {
             string token = parts[i].ToLowerInvariant();
             switch (token)
@@ -267,7 +277,7 @@ public static class HotkeyParser
             }
         }
 
-        string key = parts[^1];
+        string key = parts[parts.Count - 1];
         if (!TryParseKey(key, out Keys code))
         {
             return false;
@@ -303,7 +313,7 @@ public static class HotkeyParser
         }
 
         if (value.StartsWith("F", StringComparison.OrdinalIgnoreCase) &&
-            int.TryParse(value.AsSpan(1), out int number) && number >= 1 && number <= 24)
+            int.TryParse(value.Substring(1), out int number) && number >= 1 && number <= 24)
         {
             code = Keys.F1 + (number - 1);
             return true;

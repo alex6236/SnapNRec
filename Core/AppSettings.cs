@@ -1,6 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
 using System.IO;
-using System.Text.Json;
 
 namespace Skrinshoter.Core;
 
@@ -26,7 +26,6 @@ public sealed class AppSettings
     public int VideoFps { get; set; } = 30;
     public int InkThickness { get; set; } = 4;
 
-
     public AppSettings Clone()
     {
         return (AppSettings)MemberwiseClone();
@@ -46,10 +45,31 @@ public static class SettingsStore
         {
             if (File.Exists(FilePath))
             {
-                string json = File.ReadAllText(FilePath);
-                AppSettings? loaded = JsonSerializer.Deserialize<AppSettings>(json);
-                if (loaded != null)
+                Dictionary<string, object?>? map = MiniJson.ParseObject(File.ReadAllText(FilePath));
+                if (map != null)
                 {
+                    var loaded = new AppSettings
+                    {
+                        ScreenshotFolder = MiniJson.GetString(map, "ScreenshotFolder", "") ?? "",
+                        VideoFolder = MiniJson.GetString(map, "VideoFolder", "") ?? "",
+                        HotkeyRegion = MiniJson.GetString(map, "HotkeyRegion", "") ?? "",
+                        HotkeyActiveWindow = MiniJson.GetString(map, "HotkeyActiveWindow", "") ?? "",
+                        HotkeyFullScreen = MiniJson.GetString(map, "HotkeyFullScreen", "") ?? "",
+                        HotkeyVideo = MiniJson.GetString(map, "HotkeyVideo", "") ?? "",
+                        CopyToClipboard = MiniJson.GetBool(map, "CopyToClipboard", true),
+                        ShowCursorOnScreenshot = MiniJson.GetBool(map, "ShowCursorOnScreenshot", true),
+                        ShowToolbar = MiniJson.GetBool(map, "ShowToolbar", true),
+                        AskSaveLocation = MiniJson.GetBool(map, "AskSaveLocation", false),
+                        MouseChordShot = MiniJson.GetBool(map, "MouseChordShot", true),
+                        PlaySound = MiniJson.GetBool(map, "PlaySound", true),
+                        AutoStart = MiniJson.GetBool(map, "AutoStart", false),
+                        RecordCursor = MiniJson.GetBool(map, "RecordCursor", true),
+                        RecordMicrophone = MiniJson.GetBool(map, "RecordMicrophone", true),
+                        RecordSystemAudio = MiniJson.GetBool(map, "RecordSystemAudio", true),
+                        MicrophoneDevice = MiniJson.GetString(map, "MicrophoneDevice", "") ?? "",
+                        VideoFps = MiniJson.GetInt(map, "VideoFps", 30),
+                        InkThickness = MiniJson.GetInt(map, "InkThickness", 4)
+                    };
                     Normalize(loaded);
                     return loaded;
                 }
@@ -71,8 +91,29 @@ public static class SettingsStore
         {
             Normalize(settings);
             Directory.CreateDirectory(Dir);
-            string json = JsonSerializer.Serialize(settings, new JsonSerializerOptions { WriteIndented = true });
-            File.WriteAllText(FilePath, json);
+            var props = new List<KeyValuePair<string, object?>>
+            {
+                new("ScreenshotFolder", settings.ScreenshotFolder),
+                new("VideoFolder", settings.VideoFolder),
+                new("HotkeyRegion", settings.HotkeyRegion),
+                new("HotkeyActiveWindow", settings.HotkeyActiveWindow),
+                new("HotkeyFullScreen", settings.HotkeyFullScreen),
+                new("HotkeyVideo", settings.HotkeyVideo),
+                new("CopyToClipboard", settings.CopyToClipboard),
+                new("ShowCursorOnScreenshot", settings.ShowCursorOnScreenshot),
+                new("ShowToolbar", settings.ShowToolbar),
+                new("AskSaveLocation", settings.AskSaveLocation),
+                new("MouseChordShot", settings.MouseChordShot),
+                new("PlaySound", settings.PlaySound),
+                new("AutoStart", settings.AutoStart),
+                new("RecordCursor", settings.RecordCursor),
+                new("RecordMicrophone", settings.RecordMicrophone),
+                new("RecordSystemAudio", settings.RecordSystemAudio),
+                new("MicrophoneDevice", settings.MicrophoneDevice),
+                new("VideoFps", settings.VideoFps),
+                new("InkThickness", settings.InkThickness)
+            };
+            File.WriteAllText(FilePath, MiniJson.SerializeObject(props));
         }
         catch
         {
@@ -103,8 +144,3 @@ public static class SettingsStore
         s.HotkeyVideo ??= "";
     }
 }
-
-
-
-
-
