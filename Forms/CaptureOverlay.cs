@@ -1,0 +1,1670 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Drawing.Printing;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+using Skrinshoter.Core;
+
+namespace Skrinshoter.Forms;
+
+public enum CaptureMode
+{
+    Screenshot,
+    Video
+}
+
+public enum ToolMode
+{
+    None,
+    Move,
+    Arrow,
+    Line,
+    Rectangle,
+    Ellipse,
+    Pen,
+    Highlight,
+    Text,
+    Numbers,
+    Blur
+}
+
+public sealed class CaptureOverlay : Form
+{
+    private const int BtnSize = 28;
+    private const int BarHeight = 40;
+    private const int Pad = 6;
+
+    private const int IdMove = 1;
+    private const int IdArrow = 2;
+    private const int IdPen = 3;
+    private const int IdLine = 4;
+    private const int IdRect = 5;
+    private const int IdEllipse = 6;
+    private const int IdText = 7;
+    private const int IdBlur = 8;
+    private const int IdNumber = 9;
+    private const int IdOcr = 10;
+    private const int IdUndo = 20;
+    private const int IdThinner = 21;
+    private const int IdThicker = 22;
+    private const int IdWidth = 23;
+    private const int IdColor0 = 30;
+    private const int IdCopy = 100;
+    private const int IdSave = 101;
+    private const int IdClose = 102;
+    private const int IdPrint = 103;
+
+    private static readonly Color[] Palette =
+    {
+        Color.FromArgb(232, 60, 60),
+        Color.FromArgb(255, 150, 40),
+        Color.FromArgb(250, 210, 60),
+        Color.FromArgb(60, 195, 95),
+        Color.FromArgb(60, 175, 235),
+        Color.FromArgb(240, 240, 240)
+    };
+
+    private static readonly Color BarBack = Color.FromArgb(38, 38, 38);
+    private static readonly Color BarBorder = Color.FromArgb(75, 75, 75);
+    private static readonly Color IconColor = Color.FromArgb(235, 235, 235);
+    private static readonly Color Accent = Color.FromArgb(0, 120, 215);
+
+    private readonly Bitmap _screen;
+    private readonly Rectangle _virtual;
+    private readonly CaptureMode _mode;
+    private readonly AppSettings _settings;
+
+    private readonly List<(int Id, string Tip, int Width)> _buttonDefs = new();
+    private readonly List<Rectangle> _buttonRects = new();
+    private readonly List<int> _separatorXs = new();
+    private readonly List<Annotation> _items = new();
+    private readonly ToolTip _tip = new();
+
+    private Rectangle _selection;
+    private Bitmap? _selectionBitmap;
+    private bool _selecting;
+    private bool _editing;
+    private Point _startPoint;
+    private Point _currentPoint;
+
+    private ToolMode _tool = ToolMode.Arrow;
+    private Color _ink = Palette[0];
+    private int _thickness = 4;
+
+    private Annotation? _pending;
+    private Point _annotationStart;
+    private TextBox? _textBox;
+
+    private bool _movingSelection;
+    private Point _moveStart;
+    private Point _selectionStartLocation;
+
+    private int _nextNumber = 1;
+    private NumberAnnotation? _dragNumber;
+    private Point _dragNumberStart;
+    private Point _dragNumberOrigin;
+    private Annotation? _selected;
+    private Annotation? _dragItem;
+    private Point _dragLast;
+    private bool _ocrBusy;
+    private int _hoverIndex = -1;
+    private int _pressedIndex = -1;
+    private Rectangle _barRect;
+    private int _barWidth;
+
+
+    public Rectangle SelectedRegion { get; private set; }
+    public bool Confirmed { get; private set; }
+    public string? SavedPath { get; private set; }
+    public bool CopiedOnly { get; private set; }
+
+    public CaptureOverlay(Bitmap screen, Rectangle virtualBounds, CaptureMode mode, AppSettings settings, Rectangle? preselect = null)
+    {
+        _screen = screen;
+        _virtual = virtualBounds;
+        _mode = mode;
+        _settings = settings;
+        _thickness = Math.Clamp(settings.InkThickness, 1, 16);
+
+        FormBorderStyle = FormBorderStyle.None;
+        StartPosition = FormStartPosition.Manual;
+        Bounds = virtualBounds;
+        TopMost = true;
+        ShowInTaskbar = false;
+        Cursor = Cursors.Cross;
+        AutoScaleMode = AutoScaleMode.None;
+        KeyPreview = true;
+        DoubleBuffered = true;
+        BackColor = Color.Black;
+        SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint, true);
+
+        BuildButtonDefs();
+
+        if (preselect.HasValue)
+        {
+            Rectangle area = preselect.Value;
+            area.Intersect(ClientRectangle);
+            if (area.Width > 4 && area.Height > 4)
+            {
+                _selection = area;
+                SelectedRegion = new Rectangle(area.X + virtualBounds.X, area.Y + virtualBounds.Y, area.Width, area.Height);
+                _selectionBitmap = ScreenCapture.Crop(screen, virtualBounds, SelectedRegion);
+                _editing = true;
+            }
+        }
+    }
+
+    private void BuildButtonDefs()
+    {
+        _buttonDefs.Add((IdMove, "Переместить выделение", BtnSize));
+        _buttonDefs.Add((IdArrow, "Стрелка", BtnSize));
+        _buttonDefs.Add((IdPen, "Карандаш", BtnSize));
+        _buttonDefs.Add((IdLine, "Линия", BtnSize));
+        _buttonDefs.Add((IdRect, "Прямоугольник", BtnSize));
+        _buttonDefs.Add((IdEllipse, "Эллипс", BtnSize));
+        _buttonDefs.Add((IdText, "Текст", BtnSize));
+        _buttonDefs.Add((IdNumber, "Номера: клик ставит 1, 2, 3…", BtnSize));
+        _buttonDefs.Add((IdOcr, "Распознать текст (OCR)", BtnSize));
+        _buttonDefs.Add((IdBlur, "Мозаика", BtnSize));
+        _buttonDefs.Add((IdUndo, "Отменить (Ctrl+Z)", BtnSize));
+        _buttonDefs.Add((IdThinner, "Тоньше", 24));
+        _buttonDefs.Add((IdWidth, "Толщина линии", 34));
+        _buttonDefs.Add((IdThicker, "Толще", 24));
+
+        for (int i = 0; i < Palette.Length; i++)
+        {
+            _buttonDefs.Add((IdColor0 + i, "Цвет", 20));
+        }
+
+        _buttonDefs.Add((IdCopy, "Копировать (Ctrl+C)", BtnSize));
+        _buttonDefs.Add((IdSave, "Сохранить (Ctrl+S)", BtnSize));
+        _buttonDefs.Add((IdPrint, "Печать (Ctrl+P)", BtnSize));
+        _buttonDefs.Add((IdClose, "Закрыть (Esc)", BtnSize));
+    }
+
+    protected override void OnShown(EventArgs e)
+    {
+        base.OnShown(e);
+        Native.ForceForeground(Handle);
+        Activate();
+        Focus();
+        Cursor = Cursors.Cross;
+    }
+
+    private static bool HasSeparatorAfter(int id)
+    {
+        return id == IdBlur || id == IdUndo || id == IdThicker || id == IdColor0 + Palette.Length - 1;
+    }
+
+    private void LayoutToolbar()
+    {
+        _buttonRects.Clear();
+        _separatorXs.Clear();
+
+        int x = Pad;
+        for (int i = 0; i < _buttonDefs.Count; i++)
+        {
+            (int id, string _, int w) = _buttonDefs[i];
+            _buttonRects.Add(new Rectangle(x, Pad, w, BtnSize));
+            x += w + 2;
+
+            if (HasSeparatorAfter(id))
+            {
+                _separatorXs.Add(x + 2);
+                x += 5;
+            }
+        }
+
+        _barWidth = x + Pad;
+
+        int bx = _selection.Right - _barWidth;
+        if (bx < 8)
+        {
+            bx = 8;
+        }
+
+        if (bx + _barWidth > ClientSize.Width - 8)
+        {
+            bx = ClientSize.Width - 8 - _barWidth;
+        }
+
+        if (bx < 8)
+        {
+            bx = 8;
+        }
+
+        int by = _selection.Bottom + 10;
+        if (by + BarHeight > ClientSize.Height - 8)
+        {
+            int above = _selection.Top - BarHeight - 10;
+            by = above >= 8 ? above : Math.Max(8, _selection.Bottom - BarHeight - 10);
+        }
+
+        if (by < 8)
+        {
+            by = 8;
+        }
+
+        _barRect = new Rectangle(bx, by, _barWidth, BarHeight);
+
+        for (int i = 0; i < _buttonRects.Count; i++)
+        {
+            Rectangle r = _buttonRects[i];
+            _buttonRects[i] = new Rectangle(r.X + bx, r.Y + by, r.Width, r.Height);
+        }
+
+        for (int i = 0; i < _separatorXs.Count; i++)
+        {
+            _separatorXs[i] += bx;
+        }
+    }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Graphics g = e.Graphics;
+        g.DrawImageUnscaled(_screen, 0, 0);
+
+        if (!_editing || _selection.Width < 1)
+        {
+            using (var dim = new SolidBrush(Color.FromArgb(140, 0, 0, 0)))
+            {
+                g.FillRectangle(dim, ClientRectangle);
+            }
+
+            if (_selecting)
+            {
+                DrawSelection(g, _selection);
+            }
+
+            DrawHint(g, _mode == CaptureMode.Video
+                ? "Выделите область для записи видео  ·  Esc — отмена"
+                : "Выделите область для скриншота  ·  Esc — отмена");
+            return;
+        }
+
+        DrawDimAround(g, _selection);
+        if (_selectionBitmap != null)
+        {
+            g.DrawImageUnscaled(_selectionBitmap, _selection.Location);
+        }
+
+        var state = g.Save();
+        g.SetClip(_selection);
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        g.TranslateTransform(_selection.X, _selection.Y);
+        foreach (Annotation item in _items)
+        {
+            item.Render(g);
+        }
+
+        _pending?.Render(g);
+
+        if (_selected != null && _items.Contains(_selected))
+        {
+            RectangleF bounds = _selected.GetBounds();
+            if (!bounds.IsEmpty)
+            {
+                bounds.Inflate(4, 4);
+                using var selectPen = new Pen(Color.FromArgb(235, 76, 194, 255), 1.5f) { DashStyle = DashStyle.Dash };
+                g.DrawRectangle(selectPen, bounds.X, bounds.Y, bounds.Width, bounds.Height);
+            }
+        }
+
+        g.Restore(state);
+
+        DrawSelectionBorder(g, _selection);
+        DrawSize(g);
+
+        if (_editing && _mode == CaptureMode.Screenshot)
+        {
+            LayoutToolbar();
+            DrawToolbar(g);
+        }
+    }
+
+    private void DrawDimAround(Graphics g, Rectangle sel)
+    {
+        using var dim = new SolidBrush(Color.FromArgb(140, 0, 0, 0));
+        g.FillRectangle(dim, 0, 0, ClientSize.Width, sel.Top);
+        g.FillRectangle(dim, 0, sel.Bottom, ClientSize.Width, ClientSize.Height - sel.Bottom);
+        g.FillRectangle(dim, 0, sel.Top, sel.Left, sel.Height);
+        g.FillRectangle(dim, sel.Right, sel.Top, ClientSize.Width - sel.Right, sel.Height);
+    }
+
+    private void DrawSelection(Graphics g, Rectangle sel)
+    {
+        if (sel.Width <= 0 || sel.Height <= 0)
+        {
+            return;
+        }
+
+        DrawDimAround(g, sel);
+        g.DrawImage(_screen, sel, sel, GraphicsUnit.Pixel);
+        DrawSelectionBorder(g, sel);
+    }
+
+    private void DrawSelectionBorder(Graphics g, Rectangle sel)
+    {
+        using var border = new Pen(Accent, 2);
+        g.DrawRectangle(border, sel);
+    }
+
+    private void DrawHint(Graphics g, string text)
+    {
+        using var font = new Font("Segoe UI", 11f);
+        SizeF size = g.MeasureString(text, font);
+        var box = new RectangleF(
+            ClientSize.Width / 2f - size.Width / 2f - 18,
+            24,
+            size.Width + 36,
+            size.Height + 14);
+
+        using (var back = new SolidBrush(Color.FromArgb(215, 16, 16, 16)))
+        {
+            g.FillRectangle(back, box);
+        }
+
+        using (var border = new Pen(Color.FromArgb(90, 255, 255, 255)))
+        {
+            g.DrawRectangle(border, box.X, box.Y, box.Width, box.Height);
+        }
+
+        using var brush = new SolidBrush(Color.White);
+        g.DrawString(text, font, brush, box.X + 18, box.Y + 6);
+    }
+
+    private void DrawSize(Graphics g)
+    {
+        if (_selection.Width < 1)
+        {
+            return;
+        }
+
+        string label = _selection.Width + " × " + _selection.Height;
+        using var font = new Font("Segoe UI", 9f, FontStyle.Bold);
+        SizeF size = g.MeasureString(label, font);
+        var badge = new RectangleF(
+            _selection.Right - size.Width - 14,
+            _selection.Top + 8,
+            size.Width + 12,
+            size.Height + 4);
+
+        using (var back = new SolidBrush(Color.FromArgb(200, 20, 20, 20)))
+        {
+            g.FillRectangle(back, badge);
+        }
+
+        using var brush = new SolidBrush(Color.White);
+        g.DrawString(label, font, brush, badge.X + 6, badge.Y + 2);
+    }
+
+    private void DrawToolbar(Graphics g)
+    {
+        using (var path = RoundedRect(_barRect, 8))
+        using (var back = new SolidBrush(BarBack))
+        using (var border = new Pen(BarBorder, 1))
+        {
+            g.FillPath(back, path);
+            g.DrawPath(border, path);
+        }
+
+        using (var sep = new Pen(Color.FromArgb(70, 70, 70), 1))
+        {
+            foreach (int sx in _separatorXs)
+            {
+                g.DrawLine(sep, sx, _barRect.Top + 10, sx, _barRect.Bottom - 10);
+            }
+        }
+
+        for (int i = 0; i < _buttonRects.Count; i++)
+        {
+            int id = _buttonDefs[i].Id;
+            Rectangle rect = _buttonRects[i];
+            bool isColor = id >= IdColor0 && id < IdColor0 + Palette.Length;
+            bool active = IsActive(id);
+            bool hover = i == _hoverIndex;
+
+            if (id == IdWidth)
+            {
+                using var valueFont = new Font("Segoe UI", 10f, FontStyle.Bold);
+                using var valueBrush = new SolidBrush(IconColor);
+                using var valueFormat = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                g.DrawString(_thickness.ToString(), valueFont, valueBrush, rect, valueFormat);
+                continue;
+            }
+
+            if (!isColor && (hover || active || i == _pressedIndex))
+            {
+                Color bg = i == _pressedIndex
+                    ? Color.FromArgb(12, 90, 160)
+                    : active ? Accent : Color.FromArgb(62, 62, 62);
+                using var path = RoundedRect(rect, 5);
+                using var brush = new SolidBrush(bg);
+                g.FillPath(brush, path);
+            }
+
+            if (isColor)
+            {
+                DrawColorSwatch(g, rect, Palette[id - IdColor0], active);
+            }
+            else
+            {
+                DrawIcon(g, id, rect, IconColor);
+            }
+        }
+    }
+
+    private bool IsActive(int id)
+    {
+        return id switch
+        {
+            IdMove => _tool == ToolMode.Move,
+            IdArrow => _tool == ToolMode.Arrow,
+            IdPen => _tool == ToolMode.Pen,
+            IdLine => _tool == ToolMode.Line,
+            IdRect => _tool == ToolMode.Rectangle,
+            IdEllipse => _tool == ToolMode.Ellipse,
+            IdText => _tool == ToolMode.Text,
+            IdBlur => _tool == ToolMode.Blur,
+            IdNumber => _tool == ToolMode.Numbers,
+            >= IdColor0 and < IdColor0 + 6 => _ink.ToArgb() == Palette[id - IdColor0].ToArgb(),
+            _ => false
+        };
+    }
+
+    private static GraphicsPath RoundedRect(Rectangle r, int radius)
+    {
+        int d = radius * 2;
+        var path = new GraphicsPath();
+        path.AddArc(r.X, r.Y, d, d, 180, 90);
+        path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+        path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+        path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
+
+    private static void DrawColorSwatch(Graphics g, Rectangle r, Color color, bool active)
+    {
+        var inner = new Rectangle(r.X + 2, r.Y + 4, r.Width - 4, r.Height - 8);
+        using (var brush = new SolidBrush(color))
+        {
+            g.FillEllipse(brush, inner);
+        }
+
+        using var pen = new Pen(active ? Color.White : Color.FromArgb(110, 110, 110), active ? 2f : 1f);
+        g.DrawEllipse(pen, inner);
+    }
+
+    private void DrawIcon(Graphics g, int id, Rectangle r, Color color)
+    {
+        if (id == IdUndo)
+        {
+            DrawGlyph(g, r, "\uE7A7", color);
+            return;
+        }
+
+        if (id == IdCopy)
+        {
+            DrawGlyph(g, r, "\uE8C8", color);
+            return;
+        }
+
+        if (id == IdSave)
+        {
+            DrawGlyph(g, r, "\uE74E", color);
+            return;
+        }
+
+        if (id == IdPrint)
+        {
+            DrawGlyph(g, r, "\uE749", color);
+            return;
+        }
+
+        if (id == IdOcr)
+        {
+            using var ocrFont = new Font("Segoe UI", 7.5f, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var ocrBrush = new SolidBrush(color);
+            var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            g.DrawString("OCR", ocrFont, ocrBrush, r, sf);
+            return;
+        }
+
+        if (id == IdClose)
+        {
+            DrawGlyph(g, r, "\uE711", color);
+            return;
+        }
+
+        if (id == IdThinner || id == IdThicker)
+        {
+            using var bold = new Font("Segoe UI", 13f, FontStyle.Bold);
+            using var brush = new SolidBrush(color);
+            var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+            g.DrawString(id == IdThinner ? "−" : "+", bold, brush, r, sf);
+            return;
+        }
+
+        using var pen = new Pen(color, 1.8f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round };
+        using var solid = new SolidBrush(color);
+        int left = r.X + 6;
+        int top = r.Y + 6;
+        int right = r.Right - 6;
+        int bottom = r.Bottom - 6;
+
+        switch (id)
+        {
+            case IdMove:
+                g.DrawLine(pen, r.X + r.Width / 2, top, r.X + r.Width / 2, bottom);
+                g.DrawLine(pen, left, r.Y + r.Height / 2, right, r.Y + r.Height / 2);
+                g.DrawLine(pen, r.X + r.Width / 2, top, r.X + r.Width / 2 - 3, top + 3);
+                g.DrawLine(pen, r.X + r.Width / 2, top, r.X + r.Width / 2 + 3, top + 3);
+                g.DrawLine(pen, r.X + r.Width / 2, bottom, r.X + r.Width / 2 - 3, bottom - 3);
+                g.DrawLine(pen, r.X + r.Width / 2, bottom, r.X + r.Width / 2 + 3, bottom - 3);
+                g.DrawLine(pen, left, r.Y + r.Height / 2, left + 3, r.Y + r.Height / 2 - 3);
+                g.DrawLine(pen, left, r.Y + r.Height / 2, left + 3, r.Y + r.Height / 2 + 3);
+                g.DrawLine(pen, right, r.Y + r.Height / 2, right - 3, r.Y + r.Height / 2 - 3);
+                g.DrawLine(pen, right, r.Y + r.Height / 2, right - 3, r.Y + r.Height / 2 + 3);
+                break;
+            case IdArrow:
+                g.DrawLine(pen, left, bottom, right - 2, top + 2);
+                g.DrawLine(pen, right - 2, top + 2, right - 8, top + 2);
+                g.DrawLine(pen, right - 2, top + 2, right - 2, top + 8);
+                break;
+            case IdPen:
+                g.DrawLine(pen, left + 2, bottom - 2, right - 2, top + 2);
+                g.FillPolygon(solid, new[]
+                {
+                    new Point(left, bottom),
+                    new Point(left + 5, bottom - 1),
+                    new Point(left + 1, bottom - 5)
+                });
+                break;
+            case IdLine:
+                g.DrawLine(pen, left, bottom, right, top);
+                break;
+            case IdRect:
+                g.DrawRectangle(pen, left, top + 1, right - left, bottom - top - 2);
+                break;
+            case IdEllipse:
+                g.DrawEllipse(pen, left, top + 1, right - left, bottom - top - 2);
+                break;
+            case IdText:
+                using (var bold = new Font("Segoe UI", 14f, FontStyle.Bold))
+                using (var brush = new SolidBrush(color))
+                {
+                    var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                    g.DrawString("T", bold, brush, r, sf);
+                }
+
+                break;
+            case IdNumber:
+            {
+                using (var bold = new Font("Segoe UI", 12f, FontStyle.Bold))
+                using (var brush = new SolidBrush(color))
+                {
+                    var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+                    g.DrawString("1", bold, brush, r, sf);
+                }
+
+                g.DrawEllipse(pen, left, top + 1, right - left, bottom - top - 2);
+                break;
+            }
+            case IdBlur:
+                for (int ry = 0; ry < 3; ry++)
+                {
+                    for (int rx = 0; rx < 3; rx++)
+                    {
+                        Color shade = ((rx + ry) % 2 == 0) ? color : Color.FromArgb(110, color);
+                        using var brush = new SolidBrush(shade);
+                        g.FillRectangle(brush, left + rx * 5, top + ry * 5, 4, 4);
+                    }
+                }
+
+                break;
+        }
+    }
+
+    private static void DrawGlyph(Graphics g, Rectangle r, string glyph, Color color)
+    {
+        using var font = new Font("Segoe MDL2 Assets", 15f, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var brush = new SolidBrush(color);
+        var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        g.DrawString(glyph, font, brush, r, sf);
+    }
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        if (e.Button == MouseButtons.Right)
+        {
+            if (_editing && TryDeleteAnnotationAt(e.Location))
+            {
+                Invalidate();
+                return;
+            }
+
+            Close();
+            return;
+        }
+
+        if (e.Button != MouseButtons.Left)
+        {
+            return;
+        }
+
+        if (_editing)
+        {
+            int hit = HitTestButton(e.Location);
+            if (hit >= 0)
+            {
+                _pressedIndex = hit;
+                Invalidate();
+                return;
+            }
+
+            if (!_selection.Contains(e.Location))
+            {
+                if (_selected != null)
+                {
+                    _selected = null;
+                    Invalidate();
+                }
+
+                return;
+            }
+
+            if (IsInsideToolbar(e.Location))
+            {
+                return;
+            }
+
+            if (_tool == ToolMode.Move || _tool == ToolMode.Numbers)
+            {
+                NumberAnnotation? marker = FindNumberAt(e.Location);
+                if (marker != null)
+                {
+                    _selected = marker;
+                    _dragNumber = marker;
+                    _dragNumberStart = e.Location;
+                    _dragNumberOrigin = marker.Location;
+                    Cursor = Cursors.SizeAll;
+                    Invalidate();
+                    return;
+                }
+            }
+
+            if (_tool == ToolMode.Move)
+            {
+                Annotation? item = FindAnnotationAt(e.Location);
+                if (item != null)
+                {
+                    SelectAnnotation(item);
+                    _dragItem = item;
+                    _dragLast = e.Location;
+                    if (item is BlurAnnotation blur)
+                    {
+                        blur.Moving = true;
+                    }
+
+                    Cursor = Cursors.SizeAll;
+                    Invalidate();
+                    return;
+                }
+
+                _selected = null;
+                _movingSelection = true;
+                _moveStart = e.Location;
+                _selectionStartLocation = _selection.Location;
+                Invalidate();
+                return;
+            }
+
+            if (_tool == ToolMode.Text)
+            {
+                BeginText(e.Location);
+                return;
+            }
+
+            if (_tool == ToolMode.Numbers)
+            {
+                StampNumber(e.Location);
+                return;
+            }
+
+            StartAnnotation(e.Location);
+            return;
+        }
+
+        _selecting = true;
+        _startPoint = e.Location;
+        _currentPoint = e.Location;
+        _selection = Rectangle.Empty;
+        Invalidate();
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        _currentPoint = e.Location;
+
+        if (_dragNumber != null)
+        {
+            Point local = new(
+                _dragNumberOrigin.X + e.Location.X - _dragNumberStart.X,
+                _dragNumberOrigin.Y + e.Location.Y - _dragNumberStart.Y);
+
+            local.X = Math.Max(0, Math.Min(_selection.Width, local.X));
+            local.Y = Math.Max(0, Math.Min(_selection.Height, local.Y));
+            _dragNumber.Location = local;
+            Invalidate();
+            return;
+        }
+
+        if (_dragItem != null)
+        {
+            int dx = e.Location.X - _dragLast.X;
+            int dy = e.Location.Y - _dragLast.Y;
+            if (dx != 0 || dy != 0)
+            {
+                _dragItem.Move(dx, dy);
+                _dragLast = e.Location;
+                Invalidate();
+            }
+
+            return;
+        }
+
+        if (_movingSelection)
+        {
+            MoveSelection(e.Location);
+            Invalidate();
+            return;
+        }
+
+        if (_editing && _pending != null)
+        {
+            UpdatePending(e.Location);
+            Invalidate();
+            return;
+        }
+
+        if (_selecting)
+        {
+            _selection = Normalize(_startPoint, e.Location);
+            Invalidate();
+            return;
+        }
+
+        if (_editing)
+        {
+            int hover = HitTestButton(e.Location);
+            if (hover != _hoverIndex)
+            {
+                _hoverIndex = hover;
+                if (hover >= 0 && hover < _buttonDefs.Count)
+                {
+                    Rectangle rect = _buttonRects[hover];
+                    _tip.Show(_buttonDefs[hover].Tip, this, rect.Left, rect.Bottom + 6, 2500);
+                }
+                else
+                {
+                    _tip.Hide(this);
+                }
+
+                Invalidate();
+            }
+
+            Cursor = hover >= 0
+                ? Cursors.Hand
+                : _selection.Contains(e.Location)
+                    ? (((_tool == ToolMode.Move && FindAnnotationAt(e.Location) != null) ||
+                        (_tool == ToolMode.Numbers && FindNumberAt(e.Location) != null))
+                        ? Cursors.SizeAll
+                        : (_tool == ToolMode.Move ? Cursors.SizeAll : Cursors.Cross))
+                    : Cursors.Default;
+        }
+    }
+
+    protected override void OnMouseUp(MouseEventArgs e)
+    {
+        if (_pressedIndex >= 0)
+        {
+            int index = _pressedIndex;
+            _pressedIndex = -1;
+
+            int hit = HitTestButton(e.Location);
+            if (hit == index)
+            {
+                Execute(_buttonDefs[index].Id);
+            }
+
+            Invalidate();
+            return;
+        }
+
+        if (_dragNumber != null)
+        {
+            _dragNumber = null;
+            return;
+        }
+
+        if (_dragItem != null)
+        {
+            if (_dragItem is BlurAnnotation blur)
+            {
+                blur.Moving = false;
+            }
+
+            _dragItem = null;
+            Invalidate();
+            return;
+        }
+
+        if (_movingSelection)
+        {
+            _movingSelection = false;
+            return;
+        }
+
+        _currentPoint = e.Location;
+
+        if (_pending != null)
+        {
+            FinishAnnotation();
+            return;
+        }
+
+        if (!_selecting)
+        {
+            return;
+        }
+
+        _selecting = false;
+        _selection = Normalize(_startPoint, e.Location);
+
+        if (_selection.Width < 5 || _selection.Height < 5)
+        {
+            _selection = Rectangle.Empty;
+            Invalidate();
+            return;
+        }
+
+        SelectedRegion = new Rectangle(
+            _selection.X + _virtual.X,
+            _selection.Y + _virtual.Y,
+            _selection.Width,
+            _selection.Height);
+
+        if (_mode == CaptureMode.Video || !_settings.ShowToolbar)
+        {
+            Confirmed = true;
+            Close();
+            return;
+        }
+
+        _selectionBitmap?.Dispose();
+        _selectionBitmap = ScreenCapture.Crop(_screen, _virtual, SelectedRegion);
+        _editing = true;
+        LayoutToolbar();
+        Invalidate();
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (_editing)
+        {
+            if (e.Control && e.KeyCode == Keys.Z)
+            {
+                Undo();
+                e.Handled = true;
+            }
+            else if (e.Control && e.KeyCode == Keys.C)
+            {
+                CopyResult();
+                e.Handled = true;
+            }
+            else if (e.Control && e.KeyCode == Keys.S)
+            {
+                SaveResult();
+                e.Handled = true;
+            }
+            else if (e.Control && e.KeyCode == Keys.P)
+            {
+                PrintResult();
+                e.Handled = true;
+            }
+            else if ((e.KeyCode == Keys.Delete || e.KeyCode == Keys.Back) && _textBox == null)
+            {
+                DeleteSelected();
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.Escape && _textBox == null)
+            {
+                Close();
+            }
+        }
+        else if (e.KeyCode == Keys.Escape)
+        {
+            Close();
+        }
+
+        base.OnKeyDown(e);
+    }
+
+    private void MoveSelection(Point point)
+    {
+        Point target = new(
+            _selectionStartLocation.X + point.X - _moveStart.X,
+            _selectionStartLocation.Y + point.Y - _moveStart.Y);
+
+        target.X = Math.Max(0, Math.Min(ClientSize.Width - _selection.Width, target.X));
+        target.Y = Math.Max(0, Math.Min(ClientSize.Height - _selection.Height, target.Y));
+
+        if (target == _selection.Location)
+        {
+            return;
+        }
+
+        _selection.Location = target;
+        SelectedRegion = new Rectangle(
+            _selection.X + _virtual.X,
+            _selection.Y + _virtual.Y,
+            _selection.Width,
+            _selection.Height);
+
+        _selectionBitmap?.Dispose();
+        _selectionBitmap = ScreenCapture.Crop(_screen, _virtual, SelectedRegion);
+        foreach (Annotation item in _items)
+        {
+            if (item is BlurAnnotation blur)
+            {
+                blur.SetSource(_selectionBitmap);
+            }
+        }
+    }
+
+    private int HitTestButton(Point p)
+    {
+        if (!_barRect.Contains(p))
+        {
+            return -1;
+        }
+
+        for (int i = 0; i < _buttonRects.Count; i++)
+        {
+            if (!_buttonRects[i].Contains(p))
+            {
+                continue;
+            }
+
+            return _buttonDefs[i].Id == IdWidth ? -1 : i;
+        }
+
+        return -1;
+    }
+
+    private bool IsInsideToolbar(Point p)
+    {
+        return _barRect.Contains(p);
+    }
+
+    private void Execute(int id)
+    {
+        switch (id)
+        {
+            case IdMove:
+                SetTool(ToolMode.Move);
+                break;
+            case IdArrow:
+                SetTool(ToolMode.Arrow);
+                break;
+            case IdPen:
+                SetTool(ToolMode.Pen);
+                break;
+            case IdLine:
+                SetTool(ToolMode.Line);
+                break;
+            case IdRect:
+                SetTool(ToolMode.Rectangle);
+                break;
+            case IdEllipse:
+                SetTool(ToolMode.Ellipse);
+                break;
+            case IdText:
+                SetTool(ToolMode.Text);
+                break;
+            case IdBlur:
+                SetTool(ToolMode.Blur);
+                break;
+            case IdNumber:
+                SetTool(ToolMode.Numbers);
+                break;
+            case IdOcr:
+                _ = RecognizeTextAsync();
+                break;
+            case IdUndo:
+                Undo();
+                break;
+            case IdThinner:
+                _thickness = Math.Max(1, _thickness - 1);
+                ApplyThicknessToSelected();
+                break;
+            case IdThicker:
+                _thickness = Math.Min(16, _thickness + 1);
+                ApplyThicknessToSelected();
+                break;
+            case IdCopy:
+                CopyResult();
+                break;
+            case IdSave:
+                SaveResult();
+                break;
+            case IdPrint:
+                PrintResult();
+                break;
+            case IdClose:
+                Close();
+                break;
+            default:
+                if (id >= IdColor0 && id < IdColor0 + Palette.Length)
+                {
+                    _ink = Palette[id - IdColor0];
+                    if (_selected != null)
+                    {
+                        _selected.Color = _ink;
+                        Invalidate();
+                    }
+                }
+
+                break;
+        }
+    }
+
+    private void ApplyThicknessToSelected()
+    {
+        if (_selected == null)
+        {
+            return;
+        }
+
+        _selected.Thickness = _thickness;
+        if (_selected is NumberAnnotation number)
+        {
+            number.Radius = 10f + _thickness;
+        }
+
+        Invalidate();
+    }
+
+    private void SetTool(ToolMode tool)
+    {
+        CommitText();
+        _selected = null;
+        _tool = tool;
+        Invalidate();
+    }
+
+    private void StartAnnotation(Point point)
+    {
+        CommitText();
+
+        Point local = new(point.X - _selection.X, point.Y - _selection.Y);
+        _annotationStart = local;
+        _pending = CreateAnnotation(_tool, local);
+        Invalidate();
+    }
+
+    private Annotation CreateAnnotation(ToolMode tool, Point start)
+    {
+        Annotation annotation = tool switch
+        {
+            ToolMode.Arrow => new ArrowAnnotation { From = start, To = start },
+            ToolMode.Line => new LineAnnotation { From = start, To = start },
+            ToolMode.Rectangle => new RectangleAnnotation { Rect = new Rectangle(start, Size.Empty) },
+            ToolMode.Ellipse => new EllipseAnnotation { Rect = new Rectangle(start, Size.Empty) },
+            ToolMode.Pen => new PenAnnotation(),
+            ToolMode.Blur => new BlurAnnotation(_selectionBitmap ?? _screen) { Rect = new Rectangle(start, Size.Empty) },
+            _ => new RectangleAnnotation { Rect = new Rectangle(start, Size.Empty) }
+        };
+
+        annotation.Color = _ink;
+        annotation.Thickness = _thickness;
+
+        if (annotation is PenAnnotation pen)
+        {
+            pen.Points.Add(start);
+        }
+
+        return annotation;
+    }
+
+    private void UpdatePending(Point point)
+    {
+        if (_pending == null)
+        {
+            return;
+        }
+
+        Point local = new(
+            Math.Max(0, Math.Min(_selection.Width - 1, point.X - _selection.X)),
+            Math.Max(0, Math.Min(_selection.Height - 1, point.Y - _selection.Y)));
+
+        switch (_pending)
+        {
+            case ArrowAnnotation arrow:
+                arrow.To = local;
+                break;
+            case LineAnnotation line:
+                line.To = local;
+                break;
+            case RectangleAnnotation rect:
+                rect.Rect = MakeRect(_annotationStart, local);
+                break;
+            case EllipseAnnotation ellipse:
+                ellipse.Rect = MakeRect(_annotationStart, local);
+                break;
+            case BlurAnnotation blur:
+                blur.Rect = MakeRect(_annotationStart, local);
+                break;
+            case PenAnnotation pen:
+                pen.Points.Add(local);
+                break;
+        }
+    }
+
+    private void FinishAnnotation()
+    {
+        if (_pending == null)
+        {
+            return;
+        }
+
+        UpdatePending(_currentPoint);
+        bool keep = _pending switch
+        {
+            ArrowAnnotation arrow => Math.Abs(arrow.From.X - arrow.To.X) + Math.Abs(arrow.From.Y - arrow.To.Y) > 5,
+            LineAnnotation line => Math.Abs(line.From.X - line.To.X) + Math.Abs(line.From.Y - line.To.Y) > 5,
+            RectangleAnnotation rect => rect.Rect.Width > 3 && rect.Rect.Height > 3,
+            EllipseAnnotation ellipse => ellipse.Rect.Width > 3 && ellipse.Rect.Height > 3,
+            BlurAnnotation blur => blur.Rect.Width > 3 && blur.Rect.Height > 3,
+            PenAnnotation pen => pen.Points.Count > 1,
+            _ => false
+        };
+
+        if (keep)
+        {
+            _items.Add(_pending);
+        }
+
+        _pending = null;
+        Invalidate();
+    }
+
+    private static Rectangle MakeRect(Point a, Point b)
+    {
+        return new Rectangle(
+            Math.Min(a.X, b.X),
+            Math.Min(a.Y, b.Y),
+            Math.Abs(a.X - b.X),
+            Math.Abs(a.Y - b.Y));
+    }
+
+    private Rectangle Normalize(Point a, Point b)
+    {
+        var rect = MakeRect(a, b);
+        rect.Intersect(ClientRectangle);
+        return rect;
+    }
+
+    private void BeginText(Point point)
+    {
+        CommitText();
+
+        int width = Math.Min(280, Math.Max(120, _selection.Right - point.X));
+        float luminance = (0.299f * _ink.R + 0.587f * _ink.G + 0.114f * _ink.B) / 255f;
+        Color fieldBack = luminance > 0.55f ? Color.FromArgb(28, 28, 28) : Color.White;
+
+        var box = new TextBox
+        {
+            Font = new Font("Segoe UI", 20f, FontStyle.Bold, GraphicsUnit.Pixel),
+            ForeColor = _ink,
+            BackColor = fieldBack,
+            BorderStyle = BorderStyle.FixedSingle,
+            Multiline = true,
+            Width = width,
+            Height = 30,
+            Location = point
+        };
+
+        _textBox = box;
+        box.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter && !e.Shift)
+            {
+                e.SuppressKeyPress = true;
+                CommitText();
+            }
+            else if (e.KeyCode == Keys.Escape)
+            {
+                CancelText();
+            }
+        };
+        box.LostFocus += (_, _) => CommitText();
+
+        Controls.Add(box);
+        box.Focus();
+    }
+
+    private void CommitText()
+    {
+        if (_textBox == null)
+        {
+            return;
+        }
+
+        TextBox box = _textBox;
+        _textBox = null;
+
+        string text = box.Text;
+        Point local = new(box.Left - _selection.X, box.Top - _selection.Y);
+        Controls.Remove(box);
+        box.Dispose();
+
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            _items.Add(new TextAnnotation
+            {
+                Location = local,
+                Text = text.Trim(),
+                Size = 22f,
+                Color = _ink,
+                Thickness = _thickness
+            });
+        }
+
+        _tool = ToolMode.Arrow;
+        Invalidate();
+    }
+
+    private void CancelText()
+    {
+        if (_textBox == null)
+        {
+            return;
+        }
+
+        TextBox box = _textBox;
+        _textBox = null;
+        Controls.Remove(box);
+        box.Dispose();
+        _tool = ToolMode.Arrow;
+        Invalidate();
+    }
+
+    private NumberAnnotation? FindNumberAt(Point client)
+    {
+        Point local = new(client.X - _selection.X, client.Y - _selection.Y);
+        for (int i = _items.Count - 1; i >= 0; i--)
+        {
+            if (_items[i] is NumberAnnotation number && number.Contains(local))
+            {
+                return number;
+            }
+        }
+
+        return null;
+    }
+
+    private Annotation? FindAnnotationAt(Point client)
+    {
+        Point local = new(client.X - _selection.X, client.Y - _selection.Y);
+        for (int i = _items.Count - 1; i >= 0; i--)
+        {
+            if (_items[i].HitTest(local))
+            {
+                return _items[i];
+            }
+        }
+
+        return null;
+    }
+
+    private void SelectAnnotation(Annotation item)
+    {
+        _selected = item;
+        _ink = item.Color;
+        _thickness = Math.Clamp(item.Thickness, 1, 16);
+        Invalidate();
+    }
+
+    private bool TryDeleteAnnotationAt(Point client)
+    {
+        Annotation? item = FindAnnotationAt(client);
+        if (item == null)
+        {
+            return false;
+        }
+
+        _items.Remove(item);
+        if (ReferenceEquals(_selected, item))
+        {
+            _selected = null;
+        }
+
+        if (item is NumberAnnotation number && number.Number == _nextNumber - 1 && _nextNumber > 1)
+        {
+            _nextNumber--;
+        }
+
+        return true;
+    }
+
+    private void DeleteSelected()
+    {
+        if (_selected == null)
+        {
+            return;
+        }
+
+        Annotation item = _selected;
+        if (_items.Remove(item) && item is NumberAnnotation number && number.Number == _nextNumber - 1 && _nextNumber > 1)
+        {
+            _nextNumber--;
+        }
+
+        _selected = null;
+        Invalidate();
+    }
+
+    private void StampNumber(Point point)
+    {
+        Point local = new(point.X - _selection.X, point.Y - _selection.Y);
+        _items.Add(new NumberAnnotation
+        {
+            Location = local,
+            Number = _nextNumber,
+            Color = _ink,
+            Thickness = _thickness,
+            Radius = 10f + _thickness
+        });
+
+        _nextNumber++;
+        Invalidate();
+    }
+
+    private void Undo()
+    {
+        if (_items.Count == 0)
+        {
+            return;
+        }
+
+        Annotation last = _items[^1];
+        _items.RemoveAt(_items.Count - 1);
+        if (ReferenceEquals(_selected, last))
+        {
+            _selected = null;
+        }
+
+        if (last is NumberAnnotation && _nextNumber > 1)
+        {
+            _nextNumber--;
+        }
+
+        Invalidate();
+    }
+
+    private Bitmap RenderResult()
+    {
+        var result = new Bitmap(_selection.Width, _selection.Height, PixelFormat.Format32bppArgb);
+        using Graphics g = Graphics.FromImage(result);
+        if (_selectionBitmap != null)
+        {
+            g.DrawImage(_selectionBitmap, 0, 0);
+        }
+
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        foreach (Annotation item in _items)
+        {
+            item.Render(g);
+        }
+
+        return result;
+    }
+
+    private void PrintResult()
+    {
+        CommitText();
+        using Bitmap bitmap = RenderResult();
+        using var document = new PrintDocument { DocumentName = "Скриншот" };
+        document.PrintPage += (_, e) =>
+        {
+            Rectangle bounds = e.MarginBounds;
+            if (bounds.Width <= 0 || bounds.Height <= 0)
+            {
+                bounds = new Rectangle(0, 0, e.PageBounds.Width, e.PageBounds.Height);
+            }
+
+            float scale = Math.Min((float)bounds.Width / bitmap.Width, (float)bounds.Height / bitmap.Height);
+            int width = Math.Max(1, (int)(bitmap.Width * scale));
+            int height = Math.Max(1, (int)(bitmap.Height * scale));
+            int x = bounds.X + (bounds.Width - width) / 2;
+            int y = bounds.Y + (bounds.Height - height) / 2;
+            e.Graphics?.DrawImage(bitmap, x, y, width, height);
+            e.HasMorePages = false;
+        };
+
+        using var dialog = new PrintDialog { Document = document, UseEXDialog = true };
+        bool wasTopMost = TopMost;
+        TopMost = false;
+        try
+        {
+            if (dialog.ShowDialog(this) != DialogResult.OK)
+            {
+                return;
+            }
+        }
+        finally
+        {
+            TopMost = wasTopMost;
+            Activate();
+            Focus();
+        }
+
+        try
+        {
+            document.Print();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, "Не удалось напечатать:\n" + ex.Message, "Печать",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    private async Task RecognizeTextAsync()
+    {
+        if (_ocrBusy || _selectionBitmap == null)
+        {
+            return;
+        }
+
+        CommitText();
+        _ocrBusy = true;
+        Cursor = Cursors.WaitCursor;
+        try
+        {
+            if (!OcrService.IsAvailable(out string unavailable))
+            {
+                MessageBox.Show(this, unavailable, "Распознавание текста",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            string text = await OcrService.RecognizeAsync(_selectionBitmap);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                if (!IsDisposed)
+                {
+                    MessageBox.Show(this, "На изображении не найден текст.", "Распознавание текста",
+                        MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+
+                return;
+            }
+
+            try
+            {
+                Clipboard.SetText(text);
+            }
+            catch (Exception ex)
+            {
+                if (!IsDisposed)
+                {
+                    MessageBox.Show(this, "Текст распознан, но скопировать его не удалось:\n" + ex.Message + "\n\n" + Preview(text),
+                        "Распознавание текста", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+
+                return;
+            }
+
+            if (!IsDisposed)
+            {
+                MessageBox.Show(this, "Текст распознан и скопирован в буфер обмена.\n\n" + Preview(text),
+                    "Распознавание текста", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!IsDisposed)
+            {
+                MessageBox.Show(this, "Не удалось распознать текст:\n" + ex.Message, "Распознавание текста",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+        finally
+        {
+            _ocrBusy = false;
+            if (!IsDisposed)
+            {
+                Cursor = Cursors.Cross;
+            }
+        }
+    }
+
+    private static string Preview(string text)
+    {
+        return text.Length > 600 ? text[..600] + "…" : text;
+    }
+
+    private void CopyResult()
+    {
+        CommitText();
+        using Bitmap bitmap = RenderResult();
+        if (!Storage.TryCopyToClipboard(bitmap))
+        {
+            MessageBox.Show(this, "Не удалось скопировать изображение в буфер обмена.", "Ошибка",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return;
+        }
+
+        CopiedOnly = true;
+        Confirmed = true;
+        DialogResult = DialogResult.OK;
+        Close();
+    }
+
+    private void SaveResult()
+    {
+        CommitText();
+        using Bitmap bitmap = RenderResult();
+
+        string path;
+        if (_settings.AskSaveLocation)
+        {
+            using var dialog = new SaveFileDialog
+            {
+                Title = "Куда сохранить скриншот",
+                Filter = "PNG|*.png",
+                FileName = Path.GetFileName(Storage.BuildScreenshotPath(_settings)),
+                InitialDirectory = _settings.ScreenshotFolder
+            };
+
+            if (dialog.ShowDialog(this) != DialogResult.OK)
+            {
+                return;
+            }
+
+            path = dialog.FileName;
+            string? directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(directory) && directory != _settings.ScreenshotFolder)
+            {
+                _settings.ScreenshotFolder = directory;
+                SettingsStore.Save(_settings);
+            }
+
+            try
+            {
+                bitmap.Save(path, ImageFormat.Png);
+                HistoryStore.Add(path);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Не удалось сохранить файл:\n" + ex.Message, "Ошибка",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+        }
+        else
+        {
+            try
+            {
+                path = Storage.SaveScreenshot(bitmap, _settings);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Не удалось сохранить файл:\n" + ex.Message, "Ошибка",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+        }
+
+        SavedPath = path;
+
+        if (_settings.CopyToClipboard)
+        {
+            Storage.TryCopyToClipboard(bitmap);
+        }
+
+        Confirmed = true;
+        DialogResult = DialogResult.OK;
+        Close();
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        base.OnFormClosed(e);
+        _selectionBitmap?.Dispose();
+        _selectionBitmap = null;
+
+        if (_settings.InkThickness != _thickness)
+        {
+            _settings.InkThickness = _thickness;
+            SettingsStore.Save(_settings);
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
