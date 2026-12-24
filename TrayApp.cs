@@ -43,7 +43,7 @@ private const int HotkeyRegion = 1;
         _tray = new NotifyIcon
         {
             Icon = CreateAppIcon(),
-            Text = "Локальный скриншотер",
+            Text = "SnapNRec",
             Visible = true,
             ContextMenuStrip = BuildMenu()
         };

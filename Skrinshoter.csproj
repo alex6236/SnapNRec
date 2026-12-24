@@ -10,8 +10,8 @@
     <AssemblyName>Skrinshoter</AssemblyName>
     <RootNamespace>Skrinshoter</RootNamespace>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
-    <Product>Локальный скриншотер</Product>
-    <AssemblyTitle>Локальный скриншотер</AssemblyTitle>
+    <Product>SnapNRec</Product>
+    <AssemblyTitle>SnapNRec</AssemblyTitle>
     <Version>1.0.0</Version>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
