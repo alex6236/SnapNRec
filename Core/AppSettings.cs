@@ -24,6 +24,8 @@ public sealed class AppSettings
     public bool RecordSystemAudio { get; set; } = true;
     public string MicrophoneDevice { get; set; } = "";
     public int VideoFps { get; set; } = 30;
+    /// <summary>Качество видео: 0 — экономное, 1 — обычное, 2 — высокое.</summary>
+    public int VideoQuality { get; set; } = 1;
     public int InkThickness { get; set; } = 4;
 
     public AppSettings Clone()
@@ -68,6 +70,7 @@ public static class SettingsStore
                         RecordSystemAudio = MiniJson.GetBool(map, "RecordSystemAudio", true),
                         MicrophoneDevice = MiniJson.GetString(map, "MicrophoneDevice", "") ?? "",
                         VideoFps = MiniJson.GetInt(map, "VideoFps", 30),
+                        VideoQuality = MiniJson.GetInt(map, "VideoQuality", 1),
                         InkThickness = MiniJson.GetInt(map, "InkThickness", 4)
                     };
                     Normalize(loaded);
@@ -111,6 +114,7 @@ public static class SettingsStore
                 new("RecordSystemAudio", settings.RecordSystemAudio),
                 new("MicrophoneDevice", settings.MicrophoneDevice),
                 new("VideoFps", settings.VideoFps),
+                new("VideoQuality", settings.VideoQuality),
                 new("InkThickness", settings.InkThickness)
             };
             File.WriteAllText(FilePath, MiniJson.SerializeObject(props));
@@ -137,6 +141,8 @@ public static class SettingsStore
         if (s.InkThickness > 16) s.InkThickness = 16;
         if (s.VideoFps < 5) s.VideoFps = 5;
         if (s.VideoFps > 60) s.VideoFps = 60;
+        if (s.VideoQuality < 0) s.VideoQuality = 0;
+        if (s.VideoQuality > 2) s.VideoQuality = 2;
         s.MicrophoneDevice ??= "";
         s.HotkeyRegion ??= "";
         s.HotkeyActiveWindow ??= "";

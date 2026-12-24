@@ -138,7 +138,7 @@ public sealed class VideoRecorder : IDisposable
         TryDelete(temp);
 
         bool wantAudio = settings.RecordSystemAudio || settings.RecordMicrophone;
-        MfVideoWriter? writer = MfVideoWriter.Create(temp, width, height, settings.VideoFps, wantAudio, out bool audioActive, out string mfError);
+        MfVideoWriter? writer = MfVideoWriter.Create(temp, width, height, settings.VideoFps, settings.VideoQuality, wantAudio, out bool audioActive, out string mfError);
         if (writer == null)
         {
             error = mfError;
@@ -301,7 +301,9 @@ public sealed class VideoRecorder : IDisposable
             int rowBytes = width * 4;
             for (int y = 0; y < height; y++)
             {
-                Marshal.Copy(data.Scan0 + y * data.Stride, destination, y * rowBytes, rowBytes);
+                // Media Foundation для RGB32 ждёт кадр «снизу вверх» (как DIB), поэтому
+                // строки кладём в обратном порядке — иначе видео получается перевёрнутым.
+                Marshal.Copy(data.Scan0 + y * data.Stride, destination, (height - 1 - y) * rowBytes, rowBytes);
             }
         }
         finally

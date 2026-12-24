@@ -37,6 +37,7 @@ internal sealed class MfVideoWriter : IDisposable
     private static readonly Guid MF_MT_MAJOR_TYPE = new("48eba18e-f8c9-4687-bf11-0a74c9f96a8f");
     private static readonly Guid MF_MT_SUBTYPE = new("f7e34c9a-42e8-4714-b74b-cb29d72c35e5");
     private static readonly Guid MF_MT_AVG_BITRATE = new("20332624-fb0d-4d9e-bd0d-cbf6786c102e");
+    private static readonly Guid MF_MT_MPEG2_PROFILE = new("ad76a80b-2d5c-4e0b-b375-64e520137036");
     private static readonly Guid MF_MT_FRAME_SIZE = new("1652c33d-d6b2-4012-b834-72030849a37d");
     private static readonly Guid MF_MT_FRAME_RATE = new("c459a2e8-3d2c-4e44-b132-fee5156c7bb0");
     private static readonly Guid MF_MT_INTERLACE_MODE = new("e2724bb8-e676-4806-b4b2-a8d6efb44ccd");
@@ -82,7 +83,7 @@ internal sealed class MfVideoWriter : IDisposable
     {
     }
 
-    public static MfVideoWriter? Create(string path, int width, int height, int fps, bool wantAudio, out bool audioActive, out string error)
+    public static MfVideoWriter? Create(string path, int width, int height, int fps, int quality, bool wantAudio, out bool audioActive, out string error)
     {
         audioActive = false;
         error = "";
@@ -103,7 +104,7 @@ internal sealed class MfVideoWriter : IDisposable
         {
             try
             {
-                result.Open(path, width, height, fps, audio);
+                result.Open(path, width, height, fps, quality, audio);
                 audioActive = audio;
                 return result;
             }
@@ -121,7 +122,7 @@ internal sealed class MfVideoWriter : IDisposable
 
                 if (attempt <= 1)
                 {
-                    continue; // повтор без аппаратного ускорения
+                    continue; // повтор без дополнительных атрибутов
                 }
 
                 break;
@@ -132,13 +133,14 @@ internal sealed class MfVideoWriter : IDisposable
         return null;
     }
 
-    private void Open(string path, int width, int height, int fps, bool audio)
+    private void Open(string path, int width, int height, int fps, int quality, bool audio)
     {
         IntPtr attrs = IntPtr.Zero;
         int hr = MFCreateAttributes(out attrs, 2);
         if (hr >= 0)
         {
-            SetU32(attrs, MF_READWRITE_ENABLE_HARDWARE_TRANSFORMS, 1);
+            // Аппаратные кодировщики экономят процессор, но для скриншотов дают более мягкую картинку,
+            // поэтому оставляем программный H.264-кодировщик Windows — качество важнее.
             SetU32(attrs, MF_SINK_WRITER_DISABLE_THROTTLING, 1);
         }
         else
@@ -173,14 +175,17 @@ internal sealed class MfVideoWriter : IDisposable
             }
         }
 
-        AddVideoStream(width, height, fps);
+        AddVideoStream(width, height, fps, quality);
         Check(GetFn<Fn0>(_writer, WriterBegin)(_writer), "запуск записи");
     }
 
-    private void AddVideoStream(int width, int height, int fps)
+    private void AddVideoStream(int width, int height, int fps, int quality)
     {
-        long bitrate = (long)width * height * fps / 8;
-        bitrate = Compat.Clamp(bitrate, 2_000_000, 24_000_000);
+        // Качество: 0 — экономное, 1 — обычное, 2 — высокое. Сколько бит на точку кадра отдаём кодировщику.
+        double bitsPerPixel = quality >= 2 ? 0.40 : (quality == 1 ? 0.20 : 0.08);
+        long minBitrate = quality >= 2 ? 4_000_000L : (quality == 1 ? 2_500_000L : 1_500_000L);
+        long bitrate = (long)(width * (double)height * fps * bitsPerPixel);
+        bitrate = Compat.Clamp(bitrate, minBitrate, 60_000_000L);
 
         Check(MFCreateMediaType(out IntPtr outType), "создание типа видео");
         try
@@ -188,6 +193,7 @@ internal sealed class MfVideoWriter : IDisposable
             SetGuid(outType, MF_MT_MAJOR_TYPE, MFMediaType_Video);
             SetGuid(outType, MF_MT_SUBTYPE, MFVideoFormat_H264);
             SetU32(outType, MF_MT_AVG_BITRATE, (uint)bitrate);
+            SetU32(outType, MF_MT_MPEG2_PROFILE, 100); // High profile — чётче текст при том же битрейте
             SetU32(outType, MF_MT_INTERLACE_MODE, 2);
             SetU64(outType, MF_MT_FRAME_SIZE, ((ulong)width << 32) | (uint)height);
             SetU64(outType, MF_MT_FRAME_RATE, ((ulong)fps << 32) | 1);

@@ -36,6 +36,7 @@ public sealed class SettingsForm : Form
     private readonly ToggleSwitch _mic = new();
 
     private readonly NumericUpDown _fps = new();
+    private readonly ComboBox _qualityCombo = new();
     private readonly ComboBox _micCombo = new();
     private readonly FluentButton _micRefresh = new() { Text = "Обновить", Width = 96 };
     private readonly FluentButton _micTest = new() { Text = "Проверить", Width = 96 };
@@ -318,6 +319,18 @@ public sealed class SettingsForm : Form
         _fps.ForeColor = TextColor;
         _fps.BorderStyle = BorderStyle.FixedSingle;
 
+        _qualityCombo.Width = 300;
+        _qualityCombo.DropDownStyle = ComboBoxStyle.DropDownList;
+        _qualityCombo.FlatStyle = FlatStyle.Flat;
+        _qualityCombo.BackColor = Color.FromArgb(43, 43, 43);
+        _qualityCombo.ForeColor = TextColor;
+        _qualityCombo.Items.AddRange(new object[]
+        {
+            "Экономное — файл меньше",
+            "Обычное",
+            "Высокое — чёткий текст"
+        });
+
         _micCombo.Width = 300;
         _micCombo.DropDownStyle = ComboBoxStyle.DropDownList;
         _micCombo.FlatStyle = FlatStyle.Flat;
@@ -333,6 +346,7 @@ public sealed class SettingsForm : Form
         AddToggleRow(table, "Звук компьютера", "То, что играет в колонках или наушниках", _systemSound);
         AddToggleRow(table, "Показывать курсор", "", _cursor);
         AddRow(table, "Кадров в секунду", _fps);
+        AddRow(table, "Качество видео", _qualityCombo);
 
         AddHeader(table, "Микрофон");
         AddToggleRow(table, "Записывать микрофон", "", _mic);
@@ -397,6 +411,7 @@ public sealed class SettingsForm : Form
         _mic.Checked = Result.RecordMicrophone;
 
         _fps.Value = Math.Min(60, Math.Max(5, Result.VideoFps));
+        _qualityCombo.SelectedIndex = Math.Min(2, Math.Max(0, Result.VideoQuality));
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -516,6 +531,7 @@ public sealed class SettingsForm : Form
         Result.RecordCursor = _cursor.Checked;
         Result.RecordMicrophone = _mic.Checked;
         Result.VideoFps = (int)_fps.Value;
+        Result.VideoQuality = _qualityCombo.SelectedIndex < 0 ? 1 : _qualityCombo.SelectedIndex;
 
 
         if (_micCombo.SelectedItem != null)
