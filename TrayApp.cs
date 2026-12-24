@@ -573,7 +573,7 @@ private void TakeActiveWindowShot()
     {
         if (string.IsNullOrWhiteSpace(text))
         {
-            return "ffmpeg не сообщил подробностей.";
+            return "Программа записи не сообщила подробностей.";
         }
 
         return text.Length > 900 ? text[^900..] : text;

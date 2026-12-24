@@ -31,7 +31,7 @@ public static class ScreenCapture
         return bitmap;
     }
 
-    private static void DrawCursor(Graphics g, Point origin)
+    internal static void DrawCursor(Graphics g, Point origin)
     {
         try
         {

@@ -5,9 +5,6 @@ obj/
 *.user
 *.suo
 
-# Служебные папки и сайт-проект
+# Служебные папки
 .gigatool/
-
-# ffmpeg не хранится в репозитории (110 МБ, превышает лимит GitHub 100 МБ)
-tools/ffmpeg.exe
-ffmpeg.exe
+/tools/

@@ -23,7 +23,6 @@ public sealed class SettingsForm : Form
     private readonly HotkeyBox _hotkeyActive = new();
     private readonly HotkeyBox _hotkeyFull = new();
     private readonly HotkeyBox _hotkeyVideo = new();
-    private readonly FluentField _ffmpegPath = new();
 
     private readonly ToggleSwitch _copy = new();
     private readonly ToggleSwitch _shotCursor = new();
@@ -340,39 +339,8 @@ public sealed class SettingsForm : Form
         AddRow(table, "Устройство", micRow);
         AddRow(table, "", _micStatus);
 
-        AddHeader(table, "Служебное");
-        AddRow(table, "ffmpeg.exe", MakeFfmpegRow());
-
         page.Controls.Add(table);
         return page;
-    }
-
-    private Control MakeFfmpegRow()
-    {
-        var row = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Dock = DockStyle.Fill, BackColor = WindowBg };
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
-
-        _ffmpegPath.Dock = DockStyle.Fill;
-        _ffmpegPath.Box.ReadOnly = true;
-
-        var browse = new FluentButton { Text = "Обзор…", Dock = DockStyle.Fill, Margin = new Padding(6, 0, 0, 0), Height = 32 };
-        browse.Click += (_, _) =>
-        {
-            using var dialog = new OpenFileDialog
-            {
-                Filter = "ffmpeg.exe|ffmpeg.exe|Все файлы|*.*",
-                FileName = "ffmpeg.exe"
-            };
-            if (dialog.ShowDialog(this) == DialogResult.OK)
-            {
-                _ffmpegPath.Value = dialog.FileName;
-            }
-        };
-
-        row.Controls.Add(_ffmpegPath, 0, 0);
-        row.Controls.Add(browse, 1, 0);
-        return row;
     }
 
     private Panel BuildHotkeyPage()
@@ -416,7 +384,6 @@ public sealed class SettingsForm : Form
         _hotkeyActive.Width = 320;
         _hotkeyFull.Width = 320;
         _hotkeyVideo.Width = 320;
-        _ffmpegPath.Value = VideoRecorder.FindFfmpeg(Result);
 
         _copy.Checked = Result.CopyToClipboard;
         _shotCursor.Checked = Result.ShowCursorOnScreenshot;
@@ -549,7 +516,7 @@ public sealed class SettingsForm : Form
         Result.RecordCursor = _cursor.Checked;
         Result.RecordMicrophone = _mic.Checked;
         Result.VideoFps = (int)_fps.Value;
-        Result.FfmpegPath = _ffmpegPath.Value.Trim();
+
 
         if (_micCombo.SelectedItem != null)
         {

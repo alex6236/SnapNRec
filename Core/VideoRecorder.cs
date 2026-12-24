@@ -1,103 +1,72 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
 using System.IO;
-using System.Text;
+using System.Runtime.InteropServices;
+using System.Threading;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
 namespace Skrinshoter.Core;
 
+/// <summary>
+/// Запись экрана в MP4 (H.264 + AAC) через встроенный в Windows Media Foundation.
+/// Внешние программы (ffmpeg и т.п.) не нужны.
+/// </summary>
 public sealed class VideoRecorder : IDisposable
 {
-    private Process? _process;
-    private readonly StringBuilder _stderr = new();
+    private const int ChunkSamples = 882; // 20 мс звука за шаг
+
     private readonly Stopwatch _watch = new();
+    private readonly Stopwatch _clock = new();
+    private readonly Stopwatch _micGainClock = new();
     private readonly object _audioLock = new();
+    private readonly List<byte> _errors = new();
+
+    private MfVideoWriter? _writer;
+    private Thread? _thread;
+    private volatile bool _stopRequested;
+    private string _tempPath = "";
+    private string _error = "";
+
+    private Rectangle _area;
+    private int _width;
+    private int _height;
+    private int _fps = 30;
+    private bool _drawCursor;
+    private bool _audioActive;
 
     private WasapiLoopbackCapture? _loopback;
-    private WaveFileWriter? _systemWriter;
-    private string? _systemWav;
-
     private WasapiCapture? _micCapture;
-    private WaveFileWriter? _micWriter;
-    private string? _micWav;
-
-    private string _ffmpeg = "";
-    private readonly Stopwatch _clock = new();
-    private long _systemStartMs;
-    private long _micStartMs;
-    private long _systemBytes;
-    private long _micBytes;
-    private System.Threading.Timer? _fillTimer;
     private WaveFormat? _systemFormat;
     private WaveFormat? _micFormat;
-    public bool MicrophoneSilent { get; private set; }
-    private int _micGainDb;
-    private string? _videoOnlyPath;
+    private PcmTo44100? _systemConverter;
+    private PcmTo44100? _micConverter;
+    private readonly PcmQueue _systemQueue = new();
+    private readonly PcmQueue _micQueue = new();
+    private long _systemBytes;
+    private long _micBytes;
+    private volatile float _micGain = 1f;
+
+    private System.Threading.Timer? _levelTimer;
     private float _systemPeak;
     private float _micPeak;
+    private float _micMaxPeak;
     private float _systemLevel;
     private float _micLevel;
+
     public float SystemLevel => _systemLevel;
     public float MicrophoneLevel => _micLevel;
 
     public string OutputPath { get; private set; } = "";
     public bool IsRecording { get; private set; }
     public TimeSpan Elapsed => _watch.Elapsed;
-    public string LastError => _stderr.ToString();
+    public string LastError => _error;
     public bool MicrophoneFailed { get; private set; }
     public bool SystemAudioFailed { get; private set; }
-
-    public static string FindFfmpeg(AppSettings settings)
-    {
-        if (!string.IsNullOrWhiteSpace(settings.FfmpegPath) && File.Exists(settings.FfmpegPath))
-        {
-            return settings.FfmpegPath;
-        }
-
-        string local = Path.Combine(AppContext.BaseDirectory, "tools", "ffmpeg.exe");
-        if (File.Exists(local))
-        {
-            return local;
-        }
-
-        string localFlat = Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe");
-        if (File.Exists(localFlat))
-        {
-            return localFlat;
-        }
-
-        try
-        {
-            var psi = new ProcessStartInfo("where.exe", "ffmpeg")
-            {
-                UseShellExecute = false,
-                RedirectStandardOutput = true,
-                CreateNoWindow = true
-            };
-
-            using Process? p = Process.Start(psi);
-            if (p != null)
-            {
-                string output = p.StandardOutput.ReadToEnd();
-                p.WaitForExit(3000);
-                foreach (string line in output.Split('\n'))
-                {
-                    string trimmed = line.Trim();
-                    if (trimmed.EndsWith("ffmpeg.exe", StringComparison.OrdinalIgnoreCase) && File.Exists(trimmed))
-                    {
-                        return trimmed;
-                    }
-                }
-            }
-        }
-        catch
-        {
-        }
-
-        return "";
-    }
+    public bool MicrophoneSilent { get; private set; }
 
     public static List<string> ListMicrophones()
     {
@@ -124,17 +93,16 @@ public sealed class VideoRecorder : IDisposable
         error = "";
         MicrophoneFailed = false;
         SystemAudioFailed = false;
+        MicrophoneSilent = false;
         _systemPeak = 0;
         _micPeak = 0;
+        _micMaxPeak = 0;
         _systemLevel = 0;
         _micLevel = 0;
-
-        _ffmpeg = FindFfmpeg(settings);
-        if (string.IsNullOrEmpty(_ffmpeg))
-        {
-            error = "Не найден ffmpeg.exe. Укажите путь к нему в настройках.";
-            return false;
-        }
+        _systemBytes = 0;
+        _micBytes = 0;
+        _micGain = 1f;
+        _error = "";
 
         if (area.Width < 16 || area.Height < 16)
         {
@@ -165,128 +133,202 @@ public sealed class VideoRecorder : IDisposable
             return false;
         }
 
-        string videoTemp = Path.ChangeExtension(output, ".part.mp4");
+        string temp = Path.ChangeExtension(output, ".part.mp4");
+        TryDelete(temp);
 
-        if (!StartVideo(area, width, height, settings, videoTemp, out error))
+        bool wantAudio = settings.RecordSystemAudio || settings.RecordMicrophone;
+        MfVideoWriter? writer = MfVideoWriter.Create(temp, width, height, settings.VideoFps, wantAudio, out bool audioActive, out string mfError);
+        if (writer == null)
         {
+            error = mfError;
             return false;
         }
 
+        _writer = writer;
+        _area = new Rectangle(area.X, area.Y, width, height);
+        _width = width;
+        _height = height;
+        _fps = settings.VideoFps;
+        _drawCursor = settings.RecordCursor;
+        _audioActive = audioActive;
         OutputPath = output;
-        _videoOnlyPath = videoTemp;
+        _tempPath = temp;
+        _stopRequested = false;
 
-        if (settings.RecordSystemAudio)
+        if (_audioActive)
         {
-            _systemStartMs = _clock.ElapsedMilliseconds;
-            if (!StartSystemAudio())
+            if (settings.RecordSystemAudio)
             {
-                SystemAudioFailed = true;
+                if (!StartSystemAudio())
+                {
+                    SystemAudioFailed = true;
+                }
             }
+
+            if (settings.RecordMicrophone)
+            {
+                if (!StartMicrophone(settings.MicrophoneDevice))
+                {
+                    MicrophoneFailed = true;
+                }
+            }
+
+            _micGainClock.Restart();
+            _levelTimer = new System.Threading.Timer(_ => UpdateLevels(), null, 100, 100);
+        }
+        else if (wantAudio)
+        {
+            // видео пишется, но кодировать звук не удалось — предупреждаем как о недоступной дорожке
+            SystemAudioFailed = settings.RecordSystemAudio;
+            MicrophoneFailed = settings.RecordMicrophone;
+            Log.Write("audio encoding unavailable: " + mfError);
         }
 
-        if (settings.RecordMicrophone)
+        _clock.Restart();
+        _watch.Restart();
+        IsRecording = true;
+
+        _thread = new Thread(WriterLoop)
         {
-            _micStartMs = _clock.ElapsedMilliseconds;
-            if (!StartMicrophone(settings.MicrophoneDevice))
-            {
-                MicrophoneFailed = true;
-            }
-        }
-
-        if (_systemWriter != null || _micWriter != null)
-        {
-            _fillTimer = new System.Threading.Timer(_ => FillSilence(), null, 100, 100);
-        }
-
-        System.Threading.Tasks.Task.Run(async () =>
-        {
-            await System.Threading.Tasks.Task.Delay(1500);
-            Process? process = _process;
-            if (process != null && process.HasExited)
-            {
-                IsRecording = false;
-            }
-        });
-
-        Log.Write("rec start: sys=" + _systemStartMs + "ms mic=" + _micStartMs + "ms");
-
+            IsBackground = true,
+            Name = "VideoRecorder"
+        };
+        _thread.Start();
         return true;
     }
 
-    private bool StartVideo(Rectangle area, int width, int height, AppSettings settings, string output, out string error)
+    private void WriterLoop()
     {
-        error = "";
-
-        var args = new StringBuilder();
-        args.Append("-y -hide_banner -loglevel warning ");
-        args.Append("-f gdigrab ");
-        args.Append("-framerate ").Append(settings.VideoFps).Append(' ');
-        args.Append("-draw_mouse ").Append(settings.RecordCursor ? '1' : '0').Append(' ');
-        args.Append("-offset_x ").Append(area.X).Append(' ');
-        args.Append("-offset_y ").Append(area.Y).Append(' ');
-        args.Append("-video_size ").Append(width).Append('x').Append(height).Append(' ');
-        args.Append("-rtbufsize 256M ");
-        args.Append("-i desktop ");
-        args.Append("-an ");
-        args.Append("-c:v libx264 -preset veryfast -crf 22 -pix_fmt yuv420p ");
-        args.Append("-vf scale=").Append(width).Append(':').Append(height).Append(' ');
-        args.Append("-movflags +faststart ");
-        args.Append('"').Append(output).Append('"');
-
-        var psi = new ProcessStartInfo(_ffmpeg)
-        {
-            Arguments = args.ToString(),
-            UseShellExecute = false,
-            RedirectStandardInput = true,
-            RedirectStandardError = true,
-            RedirectStandardOutput = true,
-            CreateNoWindow = true,
-            StandardErrorEncoding = Encoding.UTF8
-        };
-
         try
         {
-            lock (_stderr)
-            {
-                _stderr.Clear();
-            }
+            using var frame = new Bitmap(_width, _height, PixelFormat.Format32bppArgb);
+            using Graphics g = Graphics.FromImage(frame);
+            var pixels = new byte[_width * _height * 4];
+            var frameSize = new Size(_width, _height);
+            var sysBuf = new byte[ChunkSamples * PcmTo44100.OutBlock];
+            var micBuf = new byte[ChunkSamples * PcmTo44100.OutBlock];
+            var mixBuf = new byte[ChunkSamples * PcmTo44100.OutBlock];
 
-            var process = new Process { StartInfo = psi, EnableRaisingEvents = true };
-            process.ErrorDataReceived += (_, e) =>
+            long start = Stopwatch.GetTimestamp();
+            double frequency = Stopwatch.Frequency;
+            long frameIndex = 0;
+            long audioWritten = 0;
+
+            while (true)
             {
-                if (!string.IsNullOrEmpty(e.Data))
+                bool stopping = _stopRequested;
+                double elapsedMs = (Stopwatch.GetTimestamp() - start) * 1000.0 / frequency;
+
+                long dueFrame = (long)(elapsedMs * _fps / 1000.0);
+                if (dueFrame > frameIndex + 1)
                 {
-                    lock (_stderr)
+                    frameIndex = dueFrame - 1; // система не успевает — пропускаем отставшие кадры
+                }
+
+                if (dueFrame > frameIndex)
+                {
+                    g.CopyFromScreen(_area.Location, Point.Empty, frameSize, CopyPixelOperation.SourceCopy);
+                    if (_drawCursor)
                     {
-                        _stderr.AppendLine(e.Data);
+                        ScreenCapture.DrawCursor(g, _area.Location);
+                    }
+
+                    CopyPixels(frame, pixels);
+                    long frameTime = frameIndex * 10_000_000L / _fps;
+                    long frameDuration = 10_000_000L / _fps;
+                    _writer?.WriteVideo(pixels, frameTime, frameDuration);
+                    frameIndex++;
+                }
+
+                if (_audioActive && _writer is { HasAudio: true })
+                {
+                    long target = (long)(elapsedMs * PcmTo44100.OutRate / 1000.0);
+                    int guard = 0;
+                    while (audioWritten < target && guard++ < 200)
+                    {
+                        int count = (int)Math.Min(ChunkSamples, target - audioWritten);
+                        int bytes = count * PcmTo44100.OutBlock;
+                        int gotSystem = _systemQueue.Read(sysBuf, bytes);
+                        int gotMic = _micQueue.Read(micBuf, bytes);
+                        Mix(sysBuf, gotSystem, micBuf, gotMic, mixBuf, bytes);
+                        long time = audioWritten * 10_000_000L / PcmTo44100.OutRate;
+                        long duration = count * 10_000_000L / PcmTo44100.OutRate;
+                        _writer.WriteAudio(mixBuf, bytes, time, duration);
+                        audioWritten += count;
                     }
                 }
-            };
 
-            _clock.Restart();
-            process.Start();
-            process.BeginErrorReadLine();
-            process.BeginOutputReadLine();
+                if (stopping)
+                {
+                    break;
+                }
 
-            if (process.WaitForExit(400))
-            {
-                error = ReadError();
-                process.Dispose();
-                TryDelete(output);
-                return false;
+                Thread.Sleep(2);
             }
-
-            _process = process;
-            _watch.Restart();
-            IsRecording = true;
-            return true;
         }
         catch (Exception ex)
         {
-            error = "Не удалось запустить ffmpeg: " + ex.Message;
-            _stderr.AppendLine(error);
+            _error = ex.Message;
             IsRecording = false;
-            return false;
+            Log.Write("rec loop: " + ex.Message);
+        }
+        finally
+        {
+            try
+            {
+                _writer?.Finish();
+            }
+            catch (Exception ex)
+            {
+                if (string.IsNullOrEmpty(_error))
+                {
+                    _error = ex.Message;
+                }
+
+                Log.Write("rec finish: " + ex.Message);
+            }
+        }
+    }
+
+    private static void CopyPixels(Bitmap frame, byte[] destination)
+    {
+        int width = frame.Width;
+        int height = frame.Height;
+        BitmapData data = frame.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+        try
+        {
+            int rowBytes = width * 4;
+            for (int y = 0; y < height; y++)
+            {
+                Marshal.Copy(data.Scan0 + y * data.Stride, destination, y * rowBytes, rowBytes);
+            }
+        }
+        finally
+        {
+            frame.UnlockBits(data);
+        }
+    }
+
+    private static void Mix(byte[] system, int systemBytes, byte[] mic, int micBytes, byte[] destination, int bytes)
+    {
+        int samples = bytes / 2;
+        for (int i = 0; i < samples; i++)
+        {
+            int offset = i * 2;
+            int a = offset + 2 <= systemBytes ? (short)(system[offset] | (system[offset + 1] << 8)) : 0;
+            int b = offset + 2 <= micBytes ? (short)(mic[offset] | (mic[offset + 1] << 8)) : 0;
+            int value = a + b;
+            if (value > 32767)
+            {
+                value = 32767;
+            }
+            else if (value < -32768)
+            {
+                value = -32768;
+            }
+
+            destination[offset] = (byte)(value & 0xFF);
+            destination[offset + 1] = (byte)((value >> 8) & 0xFF);
         }
     }
 
@@ -295,26 +337,33 @@ public sealed class VideoRecorder : IDisposable
         try
         {
             _loopback = new WasapiLoopbackCapture();
-            _systemWav = TempAudioPath("sys");
-            _systemWriter = new WaveFileWriter(_systemWav, _loopback.WaveFormat);
             _systemFormat = _loopback.WaveFormat;
+            _systemConverter = new PcmTo44100(_systemFormat);
+            if (!_systemConverter.IsSupported)
+            {
+                Log.Write("system audio: неподдерживаемый формат " + _systemFormat);
+                StopSystemAudio();
+                return false;
+            }
 
+            WaveFormat format = _systemFormat;
+            PcmTo44100 converter = _systemConverter;
             _loopback.DataAvailable += (_, e) =>
             {
-                float peak = AudioLevelMonitor.Peak(e.Buffer, e.BytesRecorded, _systemFormat ?? _loopback!.WaveFormat);
+                float peak = AudioLevelMonitor.Peak(e.Buffer, e.BytesRecorded, format);
+                var buffer = new byte[e.BytesRecorded + 64];
+                int count = converter.Convert(e.Buffer, e.BytesRecorded, 1f, buffer);
                 lock (_audioLock)
                 {
-                    try
+                    if (count > 0)
                     {
-                        _systemWriter?.Write(e.Buffer, 0, e.BytesRecorded);
-                        _systemBytes += e.BytesRecorded;
-                        if (peak > _systemPeak)
-                        {
-                            _systemPeak = peak;
-                        }
+                        _systemQueue.Write(buffer, count);
                     }
-                    catch
+
+                    _systemBytes += e.BytesRecorded;
+                    if (peak > _systemPeak)
                     {
+                        _systemPeak = peak;
                     }
                 }
             };
@@ -334,44 +383,7 @@ public sealed class VideoRecorder : IDisposable
     {
         try
         {
-            MMDevice? device = null;
-            using (var enumerator = new MMDeviceEnumerator())
-            {
-                if (!string.IsNullOrWhiteSpace(deviceName))
-                {
-                    foreach (MMDevice candidate in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
-                    {
-                        if (candidate.FriendlyName.Equals(deviceName, StringComparison.OrdinalIgnoreCase))
-                        {
-                            device = candidate;
-                            break;
-                        }
-
-                        candidate.Dispose();
-                    }
-                }
-
-                if (device == null)
-                {
-                    try
-                    {
-                        device = enumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
-                    }
-                    catch
-                    {
-                    }
-                }
-
-                if (device == null)
-                {
-                    foreach (MMDevice candidate in enumerator.EnumerateAudioEndPoints(DataFlow.Capture, DeviceState.Active))
-                    {
-                        device = candidate;
-                        break;
-                    }
-                }
-            }
-
+            MMDevice? device = FindMicDevice(deviceName);
             if (device == null)
             {
                 Log.Write("mic: устройство не найдено");
@@ -381,26 +393,33 @@ public sealed class VideoRecorder : IDisposable
             Log.Write("mic device: " + device.FriendlyName);
 
             _micCapture = new WasapiCapture(device);
-            _micWav = TempAudioPath("mic");
-            _micWriter = new WaveFileWriter(_micWav, _micCapture.WaveFormat);
             _micFormat = _micCapture.WaveFormat;
+            _micConverter = new PcmTo44100(_micFormat);
+            if (!_micConverter.IsSupported)
+            {
+                Log.Write("mic: неподдерживаемый формат " + _micFormat);
+                StopMicrophone();
+                return false;
+            }
 
+            WaveFormat format = _micFormat;
+            PcmTo44100 converter = _micConverter;
             _micCapture.DataAvailable += (_, e) =>
             {
-                float peak = AudioLevelMonitor.Peak(e.Buffer, e.BytesRecorded, _micFormat ?? _micCapture!.WaveFormat);
+                float peak = AudioLevelMonitor.Peak(e.Buffer, e.BytesRecorded, format);
+                var buffer = new byte[e.BytesRecorded + 64];
+                int count = converter.Convert(e.Buffer, e.BytesRecorded, _micGain, buffer);
                 lock (_audioLock)
                 {
-                    try
+                    if (count > 0)
                     {
-                        _micWriter?.Write(e.Buffer, 0, e.BytesRecorded);
-                        _micBytes += e.BytesRecorded;
-                        if (peak > _micPeak)
-                        {
-                            _micPeak = peak;
-                        }
+                        _micQueue.Write(buffer, count);
                     }
-                    catch
+
+                    _micBytes += e.BytesRecorded;
+                    if (peak > _micPeak)
                     {
+                        _micPeak = peak;
                     }
                 }
             };
@@ -416,86 +435,85 @@ public sealed class VideoRecorder : IDisposable
         }
     }
 
-    private static string TempAudioPath(string kind)
+    private void UpdateLevels()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "SkrinshoterAudio");
-        Directory.CreateDirectory(folder);
-        return Path.Combine(folder, kind + "-" + Guid.NewGuid().ToString("N") + ".wav");
+        lock (_audioLock)
+        {
+            _systemLevel = Math.Max(_systemPeak, _systemLevel * 0.7f);
+            _micLevel = Math.Max(_micPeak, _micLevel * 0.7f);
+            if (_micPeak > _micMaxPeak)
+            {
+                _micMaxPeak = _micPeak;
+            }
+
+            _systemPeak = 0;
+            _micPeak = 0;
+        }
+
+        if (_micGainClock.ElapsedMilliseconds >= 400)
+        {
+            _micGainClock.Restart();
+            _micGain = ComputeMicGain(_micMaxPeak);
+        }
+    }
+
+    private static float ComputeMicGain(float peak)
+    {
+        double db = 20 * Math.Log10(Math.Max(peak, 1e-6));
+        if (db > -70 && db < -8)
+        {
+            double gainDb = Math.Clamp(-8 - db, 0, 24);
+            return (float)Math.Pow(10, gainDb / 20.0);
+        }
+
+        return 1f;
     }
 
     public void Stop()
     {
         _watch.Stop();
         IsRecording = false;
+        _stopRequested = true;
 
         StopSystemAudio();
         StopMicrophone();
 
-        MicrophoneSilent = !MicrophoneFailed && IsWavSilent(_micWav);
-        double micPeak = PeakDb(_micWav);
-        double sysPeak = PeakDb(_systemWav);
-
-        _micGainDb = 0;
-        if (!MicrophoneFailed && micPeak > -70 && micPeak < -8)
+        Thread? thread = _thread;
+        if (thread != null)
         {
-            _micGainDb = (int)Math.Clamp(-8 - micPeak, 0, 24);
+            if (!thread.Join(10000))
+            {
+                Log.Write("rec thread: остановка затянулась");
+            }
+
+            _thread = null;
         }
 
-        StopVideo();
+        _levelTimer?.Dispose();
+        _levelTimer = null;
 
-        _fillTimer?.Dispose();
-        _fillTimer = null;
+        MicrophoneSilent = !MicrophoneFailed && _micBytes > 0 && _micMaxPeak < 1e-4;
 
-        Log.Write("rec stop: sysBytes=" + _systemBytes + " micBytes=" + _micBytes + " sysWav=" + HasAudioFile(_systemWav) + " micWav=" + HasAudioFile(_micWav) + " sysPeak=" + sysPeak.ToString("0.0") + "dB micPeak=" + micPeak.ToString("0.0") + "dB micGain=+" + _micGainDb + "dB");
+        if (!string.IsNullOrEmpty(_tempPath) && File.Exists(_tempPath))
+        {
+            if (string.IsNullOrEmpty(_error))
+            {
+                TryMove(_tempPath, OutputPath);
+            }
+            else
+            {
+                TryDelete(_tempPath);
+            }
+        }
 
-        MergeAudio();
+        _writer?.Dispose();
+        _writer = null;
+
+        Log.Write("rec stop: sysBytes=" + _systemBytes + " micBytes=" + _micBytes + " micPeak=" + _micMaxPeak.ToString("0.0000") + " error=" + _error);
 
         if (!string.IsNullOrEmpty(OutputPath) && File.Exists(OutputPath))
         {
             HistoryStore.Add(OutputPath);
-        }
-    }
-
-    private void StopVideo()
-    {
-        if (_process == null)
-        {
-            return;
-        }
-
-        try
-        {
-            if (!_process.HasExited && _process.StartInfo.RedirectStandardInput)
-            {
-                _process.StandardInput.Write("q");
-                _process.StandardInput.Flush();
-            }
-
-            if (!_process.WaitForExit(8000))
-            {
-                try
-                {
-                    _process.Kill(true);
-                }
-                catch
-                {
-                }
-            }
-        }
-        catch
-        {
-        }
-        finally
-        {
-            try
-            {
-                _process.Dispose();
-            }
-            catch
-            {
-            }
-
-            _process = null;
         }
     }
 
@@ -518,254 +536,33 @@ public sealed class VideoRecorder : IDisposable
         }
 
         _loopback = null;
-
-        lock (_audioLock)
-        {
-            try
-            {
-                _systemWriter?.Dispose();
-            }
-            catch
-            {
-            }
-
-            _systemWriter = null;
-        }
+        _systemConverter = null;
     }
 
     private void StopMicrophone()
     {
-        try
-        {
-            _micCapture?.StopRecording();
-        }
-        catch
-        {
-        }
-
-        try
-        {
-            _micCapture?.Dispose();
-        }
-        catch
-        {
-        }
-
+        WasapiCapture? capture = _micCapture;
         _micCapture = null;
-
-        lock (_audioLock)
+        if (capture != null)
         {
             try
             {
-                _micWriter?.Dispose();
+                capture.StopRecording();
             }
             catch
             {
             }
 
-            _micWriter = null;
-        }
-    }
-
-    private void MergeAudio()
-    {
-        string? video = _videoOnlyPath;
-        string output = OutputPath;
-
-        if (string.IsNullOrEmpty(video) || !File.Exists(video))
-        {
-            CleanupAudio();
-            return;
-        }
-
-        bool hasSystem = HasAudioFile(_systemWav);
-        bool hasMic = HasAudioFile(_micWav);
-
-        if (!hasSystem && !hasMic)
-        {
-            TryMove(video, output);
-            CleanupAudio();
-            return;
-        }
-
-        try
-        {
-            var args = new StringBuilder();
-            args.Append("-y -hide_banner -loglevel error ");
-            args.Append("-i \"").Append(video).Append("\" ");
-
-            var audioInputs = new List<string>();
-            if (hasSystem)
+            try
             {
-                audioInputs.Add(_systemWav!);
+                capture.Dispose();
             }
-
-            if (hasMic)
+            catch
             {
-                audioInputs.Add(_micWav!);
-            }
-
-            foreach (string file in audioInputs)
-            {
-                args.Append("-i \"").Append(file).Append("\" ");
-            }
-
-            args.Append("-map 0:v:0 ");
-
-            int sysDelay = Math.Max(0, (int)_systemStartMs - 120);
-            int micDelay = Math.Max(0, (int)_micStartMs - 120);
-
-            if (audioInputs.Count == 2)
-            {
-                args.Append("-filter_complex \"[1:a]adelay=").Append(sysDelay).Append(":all=1[a1];");
-                args.Append("[2:a]volume=").Append(_micGainDb).Append("dB,adelay=").Append(micDelay).Append(":all=1[a2];");
-                args.Append("[a1][a2]amix=inputs=2:duration=longest:normalize=0,apad[a]\" ");
-                args.Append("-map \"[a]\" ");
-            }
-            else
-            {
-                int delay = hasSystem ? sysDelay : micDelay;
-                string gain = hasSystem ? "" : "volume=" + _micGainDb + "dB,";
-                args.Append("-map 1:a:0 ");
-                args.Append("-af \"").Append(gain).Append("adelay=").Append(delay).Append(":all=1,apad\" ");
-            }
-
-            args.Append("-c:v copy -c:a aac -b:a 160k -ar 44100 -ac 2 -shortest ");
-            args.Append('"').Append(output).Append('"');
-
-            var psi = new ProcessStartInfo(_ffmpeg)
-            {
-                Arguments = args.ToString(),
-                UseShellExecute = false,
-                RedirectStandardError = true,
-                RedirectStandardOutput = true,
-                CreateNoWindow = true,
-                StandardErrorEncoding = Encoding.UTF8
-            };
-
-            using Process? mux = Process.Start(psi);
-            if (mux != null)
-            {
-                string error = mux.StandardError.ReadToEnd();
-                mux.WaitForExit(40000);
-
-                if (mux.ExitCode == 0 && File.Exists(output))
-                {
-                    TryDelete(video);
-                    CleanupAudio();
-                    return;
-                }
-
-                Log.Write("mux failed: " + error);
             }
         }
-        catch (Exception ex)
-        {
-            Log.Write("mux exception: " + ex.Message);
-        }
 
-        TryMove(video, output);
-        CleanupAudio();
-    }
-
-    private void FillSilence()
-    {
-        lock (_audioLock)
-        {
-            WriteSilenceIfNeeded(_systemWriter, _systemFormat, ref _systemBytes, _systemStartMs);
-            WriteSilenceIfNeeded(_micWriter, _micFormat, ref _micBytes, _micStartMs);
-            _systemLevel = Math.Max(_systemPeak, _systemLevel * 0.7f);
-            _micLevel = Math.Max(_micPeak, _micLevel * 0.7f);
-            _systemPeak = 0;
-            _micPeak = 0;
-        }
-    }
-
-    private void WriteSilenceIfNeeded(WaveFileWriter? writer, WaveFormat? format, ref long written, long startMs)
-    {
-        if (writer == null || format == null || startMs <= 0)
-        {
-            return;
-        }
-
-        long elapsed = _clock.ElapsedMilliseconds - startMs;
-        if (elapsed <= 0)
-        {
-            return;
-        }
-
-        long expected = elapsed * format.AverageBytesPerSecond / 1000;
-        expected -= expected % Math.Max(1, format.BlockAlign);
-        long missing = expected - written;
-        long step = Math.Max(1, format.AverageBytesPerSecond / 20);
-
-        if (missing < step)
-        {
-            return;
-        }
-
-        if (missing > step * 5)
-        {
-            missing = step * 5;
-        }
-
-        try
-        {
-            writer.Write(new byte[missing], 0, (int)missing);
-            written += missing;
-        }
-        catch
-        {
-        }
-    }
-
-    private static double PeakDb(string? path)
-    {
-        try
-        {
-            if (string.IsNullOrEmpty(path) || !File.Exists(path))
-            {
-                return -96;
-            }
-
-            using var reader = new WaveFileReader(path);
-            WaveFormat format = reader.WaveFormat;
-            var buffer = new byte[Math.Max(format.AverageBytesPerSecond, 4096)];
-            double peak = 0;
-            int read;
-
-            while ((read = reader.Read(buffer, 0, buffer.Length)) > 0)
-            {
-                if (format.Encoding == WaveFormatEncoding.IeeeFloat && format.BitsPerSample == 32)
-                {
-                    for (int i = 0; i + 4 <= read; i += 4)
-                    {
-                        double value = Math.Abs(BitConverter.ToSingle(buffer, i));
-                        if (value > peak)
-                        {
-                            peak = value;
-                        }
-                    }
-                }
-                else if (format.BitsPerSample == 16)
-                {
-                    for (int i = 0; i + 2 <= read; i += 2)
-                    {
-                        double value = Math.Abs(BitConverter.ToInt16(buffer, i) / 32768.0);
-                        if (value > peak)
-                        {
-                            peak = value;
-                        }
-                    }
-                }
-            }
-
-            return 20 * Math.Log10(Math.Max(peak, 1e-6));
-        }
-        catch
-        {
-            return -96;
-        }
+        _micConverter = null;
     }
 
     public static double MeasureMicrophone(string deviceName, int durationMs)
@@ -808,7 +605,7 @@ public sealed class VideoRecorder : IDisposable
             };
 
             capture.StartRecording();
-            System.Threading.Thread.Sleep(durationMs);
+            Thread.Sleep(durationMs);
             capture.StopRecording();
             return 20 * Math.Log10(Math.Max(peak, 1e-6));
         }
@@ -865,49 +662,6 @@ public sealed class VideoRecorder : IDisposable
         return null;
     }
 
-    private static bool IsWavSilent(string? path)
-    {
-        try
-        {
-            if (string.IsNullOrEmpty(path) || !File.Exists(path))
-            {
-                return false;
-            }
-
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            stream.Seek(44, SeekOrigin.Begin);
-            var buffer = new byte[64 * 1024];
-            int read;
-            while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
-            {
-                for (int i = 0; i < read; i++)
-                {
-                    if (buffer[i] != 0)
-                    {
-                        return false;
-                    }
-                }
-            }
-        }
-        catch
-        {
-        }
-
-        return true;
-    }
-
-    private static bool HasAudioFile(string? path)
-    {
-        try
-        {
-            return !string.IsNullOrEmpty(path) && File.Exists(path) && new FileInfo(path).Length > 2000;
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
     private static void TryMove(string from, string to)
     {
         try
@@ -925,14 +679,6 @@ public sealed class VideoRecorder : IDisposable
         }
     }
 
-    private void CleanupAudio()
-    {
-        TryDelete(_systemWav ?? "");
-        TryDelete(_micWav ?? "");
-        _systemWav = null;
-        _micWav = null;
-    }
-
     private static void TryDelete(string path)
     {
         try
@@ -947,27 +693,21 @@ public sealed class VideoRecorder : IDisposable
         }
     }
 
-    private string ReadError()
-    {
-        lock (_stderr)
-        {
-            string text = _stderr.ToString().Trim();
-            return string.IsNullOrEmpty(text) ? "ffmpeg завершился сразу после запуска." : text;
-        }
-    }
-
     public void Dispose()
     {
-        if (IsRecording)
+        if (_thread != null || IsRecording)
         {
-            Stop();
+            try
+            {
+                Stop();
+            }
+            catch (Exception ex)
+            {
+                Log.Write("dispose: " + ex.Message);
+            }
         }
+
+        _writer?.Dispose();
+        _writer = null;
     }
 }
-
-
-
-
-
-
-

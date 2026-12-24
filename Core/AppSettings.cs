@@ -25,7 +25,7 @@ public sealed class AppSettings
     public string MicrophoneDevice { get; set; } = "";
     public int VideoFps { get; set; } = 30;
     public int InkThickness { get; set; } = 4;
-    public string FfmpegPath { get; set; } = "";
+
 
     public AppSettings Clone()
     {
@@ -97,7 +97,6 @@ public static class SettingsStore
         if (s.VideoFps < 5) s.VideoFps = 5;
         if (s.VideoFps > 60) s.VideoFps = 60;
         s.MicrophoneDevice ??= "";
-        s.FfmpegPath ??= "";
         s.HotkeyRegion ??= "";
         s.HotkeyActiveWindow ??= "";
         s.HotkeyFullScreen ??= "";
