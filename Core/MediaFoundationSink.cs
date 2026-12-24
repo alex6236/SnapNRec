@@ -33,6 +33,8 @@ internal sealed class MfVideoWriter : IDisposable
     private const int WriterBegin = 5;
     private const int WriterWriteSample = 6;
     private const int WriterFinalize = 11;
+    private const int WriterGetService = 12;
+    private const int CodecSetValue = 9;
 
     private static readonly Guid MF_MT_MAJOR_TYPE = new("48eba18e-f8c9-4687-bf11-0a74c9f96a8f");
     private static readonly Guid MF_MT_SUBTYPE = new("f7e34c9a-42e8-4714-b74b-cb29d72c35e5");
@@ -56,8 +58,15 @@ internal sealed class MfVideoWriter : IDisposable
     private static readonly Guid MFMediaType_Audio = new("73647561-0000-0010-8000-00AA00389B71");
     private static readonly Guid MFVideoFormat_H264 = new("34363248-0000-0010-8000-00AA00389B71");
     private static readonly Guid MFVideoFormat_RGB32 = new("00000016-0000-0010-8000-00AA00389B71");
+    private static readonly Guid MFVideoFormat_NV12 = new("3231564E-0000-0010-8000-00AA00389B71");
     private static readonly Guid MFAudioFormat_PCM = new("00000001-0000-0010-8000-00AA00389B71");
     private static readonly Guid MFAudioFormat_AAC = new("00001610-0000-0010-8000-00AA00389B71");
+
+    // ICodecAPI — управление кодировщиком H.264 (режим «по качеству»).
+    private static readonly Guid IID_ICodecAPI = new("901db4c7-31ce-41a2-85dc-8fa0bf41b8da");
+    private static readonly Guid CODECAPI_AVEncCommonRateControlMode = new("1c0608e9-370c-4710-8a58-cb6181c42423");
+    private static readonly Guid CODECAPI_AVEncCommonQuality = new("fcbf57a3-7ea5-4b0c-9644-69b40c39c391");
+    private static readonly Guid CODECAPI_AVEncH264CABACEnable = new("ee6cad62-d305-4248-a50e-e1b255f7caf8");
 
     private delegate int Fn0(IntPtr self);
     private delegate int FnLong(IntPtr self, long arg);
@@ -70,6 +79,8 @@ internal sealed class MfVideoWriter : IDisposable
     private delegate int FnSetInput(IntPtr self, int streamIndex, IntPtr mediaType, IntPtr encodingParams);
     private delegate int FnWriteSample(IntPtr self, int streamIndex, IntPtr sample);
     private delegate int FnLock(IntPtr self, out IntPtr ptr, out uint maxLength, out uint currentLength);
+    private delegate int FnGetService(IntPtr self, int streamIndex, ref Guid service, ref Guid riid, out IntPtr obj);
+    private delegate int FnCodecSetValue(IntPtr self, ref Guid api, IntPtr variant);
 
     private IntPtr _writer;
     private int _videoStream = -1;
@@ -209,7 +220,9 @@ internal sealed class MfVideoWriter : IDisposable
         try
         {
             SetGuid(inType, MF_MT_MAJOR_TYPE, MFMediaType_Video);
-            SetGuid(inType, MF_MT_SUBTYPE, MFVideoFormat_RGB32);
+            // NV12 (YUV 4:2:0) — родной формат входа кодировщика H.264: без лишнего
+            // цветового конвертера кадр идёт прямо в кодировщик, и им можно управлять через ICodecAPI.
+            SetGuid(inType, MF_MT_SUBTYPE, MFVideoFormat_NV12);
             SetU32(inType, MF_MT_INTERLACE_MODE, 2);
             SetU64(inType, MF_MT_FRAME_SIZE, ((ulong)width << 32) | (uint)height);
             SetU64(inType, MF_MT_FRAME_RATE, ((ulong)fps << 32) | 1);
@@ -219,6 +232,69 @@ internal sealed class MfVideoWriter : IDisposable
         finally
         {
             Release(inType);
+        }
+
+        ConfigureEncoder(quality);
+    }
+
+    /// <summary>
+    /// Переводит кодировщик H.264 в режим «по качеству» (по умолчанию он работает в режиме
+    /// неограниченного битрейта и почти не реагирует на MF_MT_AVG_BITRATE).
+    /// </summary>
+    private void ConfigureEncoder(int quality)
+    {
+        try
+        {
+            Guid service = Guid.Empty;
+            Guid codecApiId = IID_ICodecAPI;
+            int hr = GetFn<FnGetService>(_writer, WriterGetService)(_writer, _videoStream, ref service, ref codecApiId, out IntPtr codecApi);
+            if (hr < 0 || codecApi == IntPtr.Zero)
+            {
+                Log.Write("mf: codec api unavailable 0x" + hr.ToString("X8"));
+                return;
+            }
+
+            try
+            {
+                // 0 — экономное, 1 — обычное, 2 — высокое. Шкала качества кодировщика: 1..100.
+                uint target = quality >= 2 ? 92u : (quality == 1 ? 72u : 48u);
+
+                // eAVEncCommonRateControlMode_Quality = 3
+                int hrMode = SetCodecUInt(codecApi, CODECAPI_AVEncCommonRateControlMode, 3);
+                int hrQuality = SetCodecUInt(codecApi, CODECAPI_AVEncCommonQuality, target);
+                SetCodecUInt(codecApi, CODECAPI_AVEncH264CABACEnable, 1);
+                Log.Write("mf: codec quality mode hr=" + hrMode.ToString("X") + "/" + hrQuality.ToString("X") + " target=" + target);
+            }
+            finally
+            {
+                Release(codecApi);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Write("mf: codec configure: " + ex.Message);
+        }
+    }
+
+    private static int SetCodecUInt(IntPtr codecApi, Guid api, uint value)
+    {
+        int size = IntPtr.Size == 8 ? 24 : 16; // размер VARIANT
+        IntPtr variant = Marshal.AllocHGlobal(size);
+        try
+        {
+            for (int i = 0; i < size; i++)
+            {
+                Marshal.WriteByte(variant, i, 0);
+            }
+
+            Marshal.WriteInt16(variant, 0, 19);        // VT_UI4
+            Marshal.WriteInt32(variant, 8, (int)value); // значение union
+            Guid key = api;
+            return GetFn<FnCodecSetValue>(codecApi, CodecSetValue)(codecApi, ref key, variant);
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(variant);
         }
     }
 

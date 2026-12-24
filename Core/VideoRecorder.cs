@@ -204,7 +204,7 @@ public sealed class VideoRecorder : IDisposable
         {
             using var frame = new Bitmap(_width, _height, PixelFormat.Format32bppArgb);
             using Graphics g = Graphics.FromImage(frame);
-            var pixels = new byte[_width * _height * 4];
+            var pixels = new byte[_width * _height * 3 / 2]; // NV12: Y-плоскость + половинная UV
             var frameSize = new Size(_width, _height);
             var sysBuf = new byte[ChunkSamples * PcmTo44100.OutBlock];
             var micBuf = new byte[ChunkSamples * PcmTo44100.OutBlock];
@@ -234,7 +234,7 @@ public sealed class VideoRecorder : IDisposable
                         ScreenCapture.DrawCursor(g, _area.Location);
                     }
 
-                    CopyPixels(frame, pixels);
+                    ConvertToNv12(frame, pixels);
                     long frameTime = frameIndex * 10_000_000L / _fps;
                     long frameDuration = 10_000_000L / _fps;
                     _writer?.WriteVideo(pixels, frameTime, frameDuration);
@@ -291,25 +291,88 @@ public sealed class VideoRecorder : IDisposable
         }
     }
 
-    private static void CopyPixels(Bitmap frame, byte[] destination)
+    /// <summary>
+    /// Переводит кадр BGRA (сверху вниз) в NV12 (YUV 4:2:0) — родной формат входа кодировщика H.264.
+    /// Кадр идёт в кодировщик напрямую, без промежуточного цветового конвертера Media Foundation.
+    /// </summary>
+    private static void ConvertToNv12(Bitmap frame, byte[] nv12)
     {
         int width = frame.Width;
         int height = frame.Height;
         BitmapData data = frame.LockBits(new Rectangle(0, 0, width, height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
         try
         {
-            int rowBytes = width * 4;
-            for (int y = 0; y < height; y++)
+            int ySize = width * height;
+            var rowTop = new byte[width * 4];
+            var rowBottom = new byte[width * 4];
+
+            for (int y = 0; y < height; y += 2)
             {
-                // Media Foundation для RGB32 ждёт кадр «снизу вверх» (как DIB), поэтому
-                // строки кладём в обратном порядке — иначе видео получается перевёрнутым.
-                Marshal.Copy(data.Scan0 + y * data.Stride, destination, (height - 1 - y) * rowBytes, rowBytes);
+                Marshal.Copy(data.Scan0 + y * data.Stride, rowTop, 0, rowTop.Length);
+                bool hasBottom = y + 1 < height;
+                if (hasBottom)
+                {
+                    Marshal.Copy(data.Scan0 + (y + 1) * data.Stride, rowBottom, 0, rowBottom.Length);
+                }
+                else
+                {
+                    Buffer.BlockCopy(rowTop, 0, rowBottom, 0, rowTop.Length);
+                }
+
+                int yTop = y * width;
+                int yBottom = (y + 1) * width;
+                int uv = ySize + (y / 2) * width;
+
+                for (int x = 0; x < width; x += 2)
+                {
+                    int o0 = x * 4;
+                    int o1 = o0 + 4;
+                    int b00 = rowTop[o0], g00 = rowTop[o0 + 1], r00 = rowTop[o0 + 2];
+                    int b01 = rowTop[o1], g01 = rowTop[o1 + 1], r01 = rowTop[o1 + 2];
+                    int b10 = rowBottom[o0], g10 = rowBottom[o0 + 1], r10 = rowBottom[o0 + 2];
+                    int b11 = rowBottom[o1], g11 = rowBottom[o1 + 1], r11 = rowBottom[o1 + 2];
+
+                    nv12[yTop + x] = Luma(r00, g00, b00);
+                    if (x + 1 < width)
+                    {
+                        nv12[yTop + x + 1] = Luma(r01, g01, b01);
+                    }
+
+                    if (hasBottom)
+                    {
+                        nv12[yBottom + x] = Luma(r10, g10, b10);
+                        if (x + 1 < width)
+                        {
+                            nv12[yBottom + x + 1] = Luma(r11, g11, b11);
+                        }
+                    }
+
+                    int r = (r00 + r01 + r10 + r11 + 2) >> 2;
+                    int g = (g00 + g01 + g10 + g11 + 2) >> 2;
+                    int b = (b00 + b01 + b10 + b11 + 2) >> 2;
+
+                    nv12[uv + x] = ClampByte(128 + ((-38 * r - 74 * g + 112 * b + 128) >> 8));
+                    if (x + 1 < width)
+                    {
+                        nv12[uv + x + 1] = ClampByte(128 + ((112 * r - 94 * g - 18 * b + 128) >> 8));
+                    }
+                }
             }
         }
         finally
         {
             frame.UnlockBits(data);
         }
+    }
+
+    private static byte Luma(int r, int g, int b)
+    {
+        return ClampByte(16 + ((66 * r + 129 * g + 25 * b + 128) >> 8));
+    }
+
+    private static byte ClampByte(int value)
+    {
+        return (byte)(value < 0 ? 0 : (value > 255 ? 255 : value));
     }
 
     private static void Mix(byte[] system, int systemBytes, byte[] mic, int micBytes, byte[] destination, int bytes)
