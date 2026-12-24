@@ -181,3 +181,99 @@ internal sealed class PcmTo44100
         return outSamples * OutBlock;
     }
 }
+
+/// <summary>
+/// Очистка микрофона: убирает гул и низкочастотный рокот (фильтр высоких частот ~100 Гц)
+/// и шумовой порог (гейт) — в паузах фон закрывается, голос открывает его быстро.
+/// Работает с PCM 44,1 кГц, 16 бит, стерео прямо в буфере.
+/// </summary>
+internal sealed class MicCleaner
+{
+    private const int BlockSamples = 441;      // 10 мс
+    private const double HighPassHz = 100.0;
+    private const double OpenDb = -40.0;       // выше — голос, гейт открывается
+    private const double CloseDb = -46.0;      // ниже — фон, гейт закрывается
+    private const double AttackSeconds = 0.005;
+    private const double ReleaseSeconds = 0.150;
+
+    private readonly float _hpCoef;
+    private readonly float _attackCoef;
+    private readonly float _releaseCoef;
+    private float _prevInL;
+    private float _prevInR;
+    private float _prevOutL;
+    private float _prevOutR;
+    private float _gateGain;
+    private bool _open;
+
+    public MicCleaner(int sampleRate)
+    {
+        _hpCoef = (float)(1.0 / (1.0 + 2.0 * Math.PI * HighPassHz / sampleRate));
+        _attackCoef = (float)(1.0 - Math.Exp(-1.0 / (AttackSeconds * sampleRate)));
+        _releaseCoef = (float)(1.0 - Math.Exp(-1.0 / (ReleaseSeconds * sampleRate)));
+    }
+
+    public void Process(byte[] data, int bytes)
+    {
+        // 1. Фильтр высоких частот (однополюсный): режет гул ниже ~100 Гц
+        for (int i = 0; i + 4 <= bytes; i += 4)
+        {
+            float l = (short)(data[i] | (data[i + 1] << 8));
+            float r = (short)(data[i + 2] | (data[i + 3] << 8));
+            float outL = _hpCoef * (_prevOutL + l - _prevInL);
+            float outR = _hpCoef * (_prevOutR + r - _prevInR);
+            _prevInL = l;
+            _prevInR = r;
+            _prevOutL = outL;
+            _prevOutR = outR;
+            int il = (int)outL;
+            int ir = (int)outR;
+            data[i] = (byte)(il & 0xFF);
+            data[i + 1] = (byte)((il >> 8) & 0xFF);
+            data[i + 2] = (byte)(ir & 0xFF);
+            data[i + 3] = (byte)((ir >> 8) & 0xFF);
+        }
+
+        // 2. Шумовой порог: решение принимается по громкости блока (10 мс),
+        //    а громкость меняется плавно, чтобы не было щелчков
+        for (int start = 0; start + 4 <= bytes; start += BlockSamples * 4)
+        {
+            int end = Math.Min(start + BlockSamples * 4, bytes);
+            double sum = 0;
+            int count = 0;
+            for (int i = start; i + 4 <= end; i += 4)
+            {
+                float l = (short)(data[i] | (data[i + 1] << 8)) / 32768f;
+                float r = (short)(data[i + 2] | (data[i + 3] << 8)) / 32768f;
+                sum += (l * l + r * r) * 0.5;
+                count++;
+            }
+
+            double rms = count > 0 ? Math.Sqrt(sum / count) : 0;
+            double db = 20 * Math.Log10(Math.Max(rms, 1e-6));
+            if (db > OpenDb)
+            {
+                _open = true;
+            }
+            else if (db < CloseDb)
+            {
+                _open = false;
+            }
+
+            float target = _open ? 1f : 0f;
+            float coef = _open ? _attackCoef : _releaseCoef;
+            for (int i = start; i + 4 <= end; i += 4)
+            {
+                _gateGain += (target - _gateGain) * coef;
+                int l = (int)((short)(data[i] | (data[i + 1] << 8)) * _gateGain);
+                int r = (int)((short)(data[i + 2] | (data[i + 3] << 8)) * _gateGain);
+                l = Math.Clamp(l, -32768, 32767);
+                r = Math.Clamp(r, -32768, 32767);
+                data[i] = (byte)(l & 0xFF);
+                data[i + 1] = (byte)((l >> 8) & 0xFF);
+                data[i + 2] = (byte)(r & 0xFF);
+                data[i + 3] = (byte)((r >> 8) & 0xFF);
+            }
+        }
+    }
+}

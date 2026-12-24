@@ -44,6 +44,7 @@ public sealed class VideoRecorder : IDisposable
     private WaveFormat? _micFormat;
     private PcmTo44100? _systemConverter;
     private PcmTo44100? _micConverter;
+    private MicCleaner? _micCleaner;
     private readonly PcmQueue _systemQueue = new();
     private readonly PcmQueue _micQueue = new();
     private long _systemBytes;
@@ -404,11 +405,18 @@ public sealed class VideoRecorder : IDisposable
 
             WaveFormat format = _micFormat;
             PcmTo44100 converter = _micConverter;
+            _micCleaner = new MicCleaner(PcmTo44100.OutRate);
+            MicCleaner cleaner = _micCleaner;
             _micCapture.DataAvailable += (_, e) =>
             {
                 float peak = AudioLevelMonitor.Peak(e.Buffer, e.BytesRecorded, format);
                 var buffer = new byte[e.BytesRecorded + 64];
                 int count = converter.Convert(e.Buffer, e.BytesRecorded, _micGain, buffer);
+                if (count > 0)
+                {
+                    cleaner.Process(buffer, count);
+                }
+
                 lock (_audioLock)
                 {
                     if (count > 0)
@@ -459,10 +467,12 @@ public sealed class VideoRecorder : IDisposable
 
     private static float ComputeMicGain(float peak)
     {
+        // Поднимаем тихий микрофон, но не больше чем на 12 дБ: сильнее — вместе с голосом
+        // растёт и шумовой фон. Целимся в пик около -12 дБ.
         double db = 20 * Math.Log10(Math.Max(peak, 1e-6));
-        if (db > -70 && db < -8)
+        if (db > -70 && db < -12)
         {
-            double gainDb = Math.Clamp(-8 - db, 0, 24);
+            double gainDb = Math.Clamp(-12 - db, 0, 12);
             return (float)Math.Pow(10, gainDb / 20.0);
         }
 
@@ -563,6 +573,7 @@ public sealed class VideoRecorder : IDisposable
         }
 
         _micConverter = null;
+        _micCleaner = null;
     }
 
     public static double MeasureMicrophone(string deviceName, int durationMs)
