@@ -37,6 +37,7 @@ public sealed class SettingsForm : Form
     private readonly ToggleSwitch _audioCheck = new();
 
     private readonly NumericUpDown _fps = new();
+    private readonly NumericUpDown _maxMinutes = new();
     private readonly ComboBox _qualityCombo = new();
     private readonly ComboBox _micCombo = new();
     private readonly FluentButton _micRefresh = new() { Text = "Обновить", Width = 96 };
@@ -320,6 +321,13 @@ public sealed class SettingsForm : Form
         _fps.ForeColor = TextColor;
         _fps.BorderStyle = BorderStyle.FixedSingle;
 
+        _maxMinutes.Minimum = 0;
+        _maxMinutes.Maximum = 1440;
+        _maxMinutes.Width = 70;
+        _maxMinutes.BackColor = Color.FromArgb(43, 43, 43);
+        _maxMinutes.ForeColor = TextColor;
+        _maxMinutes.BorderStyle = BorderStyle.FixedSingle;
+
         _qualityCombo.Width = 300;
         _qualityCombo.DropDownStyle = ComboBoxStyle.DropDownList;
         _qualityCombo.FlatStyle = FlatStyle.Flat;
@@ -368,6 +376,8 @@ public sealed class SettingsForm : Form
         AddToggleRow(table, "Показывать курсор", "", _cursor);
         AddRow(table, "Кадров в секунду", _fps);
         AddRow(table, "Качество видео", _qualityCombo);
+        AddRow(table, "Ограничение записи, мин", _maxMinutes);
+        AddHint(table, "0 — без ограничения. Когда время выйдет, запись остановится сама.");
         AddToggleRow(table, "Проверка звука перед записью", "Показывать окно с полосками уровня звука в правом нижнем углу перед началом записи", _audioCheck);
 
         AddHeader(table, "Микрофон");
@@ -434,6 +444,7 @@ public sealed class SettingsForm : Form
         _audioCheck.Checked = Result.AudioCheckBeforeRecord;
 
         _fps.Value = Math.Min(60, Math.Max(5, Result.VideoFps));
+        _maxMinutes.Value = Math.Min(1440, Math.Max(0, Result.VideoMaxMinutes));
         _qualityCombo.SelectedIndex = Math.Min(2, Math.Max(0, Result.VideoQuality));
     }
 
@@ -555,6 +566,7 @@ public sealed class SettingsForm : Form
         Result.RecordMicrophone = _mic.Checked;
         Result.AudioCheckBeforeRecord = _audioCheck.Checked;
         Result.VideoFps = (int)_fps.Value;
+        Result.VideoMaxMinutes = (int)_maxMinutes.Value;
         Result.VideoQuality = _qualityCombo.SelectedIndex < 0 ? 1 : _qualityCombo.SelectedIndex;
 
 

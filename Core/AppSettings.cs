@@ -26,6 +26,8 @@ public sealed class AppSettings
     public bool AudioCheckBeforeRecord { get; set; } = true;
     public string MicrophoneDevice { get; set; } = "";
     public int VideoFps { get; set; } = 30;
+    /// <summary>Ограничение длительности записи видео в минутах; 0 — без ограничения.</summary>
+    public int VideoMaxMinutes { get; set; } = 0;
     /// <summary>Качество видео: 0 — экономное, 1 — обычное, 2 — высокое.</summary>
     public int VideoQuality { get; set; } = 1;
     public int InkThickness { get; set; } = 4;
@@ -73,6 +75,7 @@ public static class SettingsStore
                         AudioCheckBeforeRecord = MiniJson.GetBool(map, "AudioCheckBeforeRecord", true),
                         MicrophoneDevice = MiniJson.GetString(map, "MicrophoneDevice", "") ?? "",
                         VideoFps = MiniJson.GetInt(map, "VideoFps", 30),
+                        VideoMaxMinutes = MiniJson.GetInt(map, "VideoMaxMinutes", 0),
                         VideoQuality = MiniJson.GetInt(map, "VideoQuality", 1),
                         InkThickness = MiniJson.GetInt(map, "InkThickness", 4)
                     };
@@ -118,6 +121,7 @@ public static class SettingsStore
                 new("AudioCheckBeforeRecord", settings.AudioCheckBeforeRecord),
                 new("MicrophoneDevice", settings.MicrophoneDevice),
                 new("VideoFps", settings.VideoFps),
+                new("VideoMaxMinutes", settings.VideoMaxMinutes),
                 new("VideoQuality", settings.VideoQuality),
                 new("InkThickness", settings.InkThickness)
             };
@@ -147,6 +151,8 @@ public static class SettingsStore
         if (s.VideoFps > 60) s.VideoFps = 60;
         if (s.VideoQuality < 0) s.VideoQuality = 0;
         if (s.VideoQuality > 2) s.VideoQuality = 2;
+        if (s.VideoMaxMinutes < 0) s.VideoMaxMinutes = 0;
+        if (s.VideoMaxMinutes > 1440) s.VideoMaxMinutes = 1440;
         s.MicrophoneDevice ??= "";
         s.HotkeyRegion ??= "";
         s.HotkeyActiveWindow ??= "";

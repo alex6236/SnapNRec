@@ -65,6 +65,13 @@ private const int HotkeyRegion = 1;
             }
 
             _bar?.UpdateTime(_recorder.Elapsed);
+            if (_settings.VideoMaxMinutes > 0 && _recorder.Elapsed >= TimeSpan.FromMinutes(_settings.VideoMaxMinutes))
+            {
+                Notify("Запись остановлена", "Достигнут лимит времени записи: " + _settings.VideoMaxMinutes + " мин.");
+                StopVideo();
+                return;
+            }
+
             if (!_recorder.IsRecording)
             {
                 StopVideo();
