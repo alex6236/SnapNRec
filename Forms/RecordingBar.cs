@@ -23,6 +23,13 @@ public sealed class RecordingFrame : Form
 
     protected override bool ShowWithoutActivation => true;
 
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        // Рамку вокруг области записи тоже не показываем на самом видео.
+        Native.HideFromCapture(Handle);
+    }
+
     protected override CreateParams CreateParams
     {
         get
@@ -148,4 +155,11 @@ public sealed class RecordingBar : Form
     }
 
     protected override bool ShowWithoutActivation => true;
+
+    protected override void OnHandleCreated(EventArgs e)
+    {
+        base.OnHandleCreated(e);
+        // Панель с кнопкой «Стоп» видна на экране, но не попадает в запись и на скриншоты.
+        Native.HideFromCapture(Handle);
+    }
 }

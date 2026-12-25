@@ -60,6 +60,26 @@ internal static class Native
         public IntPtr hbmColor;
     }
 
+    // Исключение окна из захвата экрана (Windows 10 2004 и новее):
+    // окно видно на мониторе, но его не содержат скриншоты и запись экрана.
+    public const uint WDA_EXCLUDEFROMCAPTURE = 0x00000011;
+
+    [DllImport("user32.dll", SetLastError = true)]
+    public static extern bool SetWindowDisplayAffinity(IntPtr hWnd, uint dwAffinity);
+
+    /// <summary>Просит Windows не показывать окно на снимках и в записи экрана.</summary>
+    public static bool HideFromCapture(IntPtr hwnd)
+    {
+        try
+        {
+            return hwnd != IntPtr.Zero && SetWindowDisplayAffinity(hwnd, WDA_EXCLUDEFROMCAPTURE);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     [DllImport("user32.dll")]
     public static extern IntPtr GetForegroundWindow();
 
