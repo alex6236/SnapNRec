@@ -612,8 +612,6 @@ private void TakeActiveWindowShot()
         _recorder.Cancel();
         _recorder.Dispose();
         _recorder = null;
-
-        Notify(Loc.T("Запись отменена", "Recording cancelled"), Loc.T("Видео не сохранено.", "The video was not saved."));
     }
 
     private static string Trim(string text)
