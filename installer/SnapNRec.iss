@@ -20,6 +20,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\dist
 OutputBaseFilename=SnapNRec-{#MyAppVersion}-setup
 SetupIconFile=..\app.ico
+LicenseFile=license.txt
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
 Compression=lzma2/max
