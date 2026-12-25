@@ -34,6 +34,7 @@ public sealed class SettingsForm : Form
     private readonly ToggleSwitch _systemSound = new();
     private readonly ToggleSwitch _cursor = new();
     private readonly ToggleSwitch _mic = new();
+    private readonly ToggleSwitch _audioCheck = new();
 
     private readonly NumericUpDown _fps = new();
     private readonly ComboBox _qualityCombo = new();
@@ -337,16 +338,37 @@ public sealed class SettingsForm : Form
         _micCombo.BackColor = Color.FromArgb(43, 43, 43);
         _micCombo.ForeColor = TextColor;
 
-        var micRow = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = WindowBg, Margin = new Padding(0) };
-        micRow.Controls.Add(_micCombo);
-        micRow.Controls.Add(_micRefresh);
-        micRow.Controls.Add(_micTest);
+        // Список устройств тянется по ширине, а кнопки имеют фиксированную ширину —
+        // так кнопка «Проверить» не вылезает за край окна даже при его уменьшении.
+        var micRow = new TableLayoutPanel
+        {
+            AutoSize = true,
+            ColumnCount = 3,
+            RowCount = 1,
+            Dock = DockStyle.Fill,
+            BackColor = WindowBg,
+            Margin = new Padding(0)
+        };
+        micRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        micRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104));
+        micRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
+        micRow.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        _micCombo.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        _micCombo.Margin = new Padding(0, 4, 6, 0);
+        _micRefresh.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        _micRefresh.Margin = new Padding(0, 0, 6, 0);
+        _micTest.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        _micTest.Margin = new Padding(0);
+        micRow.Controls.Add(_micCombo, 0, 0);
+        micRow.Controls.Add(_micRefresh, 1, 0);
+        micRow.Controls.Add(_micTest, 2, 0);
 
         AddHeader(table, "Видео");
         AddToggleRow(table, "Звук компьютера", "То, что играет в колонках или наушниках", _systemSound);
         AddToggleRow(table, "Показывать курсор", "", _cursor);
         AddRow(table, "Кадров в секунду", _fps);
         AddRow(table, "Качество видео", _qualityCombo);
+        AddToggleRow(table, "Проверка звука перед записью", "Показывать окно с полосками уровня звука в правом нижнем углу перед началом записи", _audioCheck);
 
         AddHeader(table, "Микрофон");
         AddToggleRow(table, "Записывать микрофон", "", _mic);
@@ -409,6 +431,7 @@ public sealed class SettingsForm : Form
         _systemSound.Checked = Result.RecordSystemAudio;
         _cursor.Checked = Result.RecordCursor;
         _mic.Checked = Result.RecordMicrophone;
+        _audioCheck.Checked = Result.AudioCheckBeforeRecord;
 
         _fps.Value = Math.Min(60, Math.Max(5, Result.VideoFps));
         _qualityCombo.SelectedIndex = Math.Min(2, Math.Max(0, Result.VideoQuality));
@@ -530,6 +553,7 @@ public sealed class SettingsForm : Form
         Result.RecordSystemAudio = _systemSound.Checked;
         Result.RecordCursor = _cursor.Checked;
         Result.RecordMicrophone = _mic.Checked;
+        Result.AudioCheckBeforeRecord = _audioCheck.Checked;
         Result.VideoFps = (int)_fps.Value;
         Result.VideoQuality = _qualityCombo.SelectedIndex < 0 ? 1 : _qualityCombo.SelectedIndex;
 

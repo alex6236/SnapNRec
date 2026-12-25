@@ -22,6 +22,8 @@ public sealed class AppSettings
     public bool RecordCursor { get; set; } = true;
     public bool RecordMicrophone { get; set; } = true;
     public bool RecordSystemAudio { get; set; } = true;
+    /// <summary>Показывать ли окно проверки звука перед началом записи видео.</summary>
+    public bool AudioCheckBeforeRecord { get; set; } = true;
     public string MicrophoneDevice { get; set; } = "";
     public int VideoFps { get; set; } = 30;
     /// <summary>Качество видео: 0 — экономное, 1 — обычное, 2 — высокое.</summary>
@@ -68,6 +70,7 @@ public static class SettingsStore
                         RecordCursor = MiniJson.GetBool(map, "RecordCursor", true),
                         RecordMicrophone = MiniJson.GetBool(map, "RecordMicrophone", true),
                         RecordSystemAudio = MiniJson.GetBool(map, "RecordSystemAudio", true),
+                        AudioCheckBeforeRecord = MiniJson.GetBool(map, "AudioCheckBeforeRecord", true),
                         MicrophoneDevice = MiniJson.GetString(map, "MicrophoneDevice", "") ?? "",
                         VideoFps = MiniJson.GetInt(map, "VideoFps", 30),
                         VideoQuality = MiniJson.GetInt(map, "VideoQuality", 1),
@@ -112,6 +115,7 @@ public static class SettingsStore
                 new("RecordCursor", settings.RecordCursor),
                 new("RecordMicrophone", settings.RecordMicrophone),
                 new("RecordSystemAudio", settings.RecordSystemAudio),
+                new("AudioCheckBeforeRecord", settings.AudioCheckBeforeRecord),
                 new("MicrophoneDevice", settings.MicrophoneDevice),
                 new("VideoFps", settings.VideoFps),
                 new("VideoQuality", settings.VideoQuality),

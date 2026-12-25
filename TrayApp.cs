@@ -467,7 +467,7 @@ private void TakeActiveWindowShot()
             }
         }
 
-        if (_settings.RecordSystemAudio || _settings.RecordMicrophone)
+        if (_settings.AudioCheckBeforeRecord && (_settings.RecordSystemAudio || _settings.RecordMicrophone))
         {
             using var check = new AudioCheckForm(_settings);
             check.ShowDialog();
