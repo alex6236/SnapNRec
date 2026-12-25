@@ -667,6 +667,11 @@ private void TakeActiveWindowShot()
 
     private void Notify(string title, string text)
     {
+        if (!_settings.ShowNotifications)
+        {
+            return;
+        }
+
         try
         {
             _tray.ShowBalloonTip(4000, title, text, ToolTipIcon.Info);

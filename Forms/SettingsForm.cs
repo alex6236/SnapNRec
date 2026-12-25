@@ -28,6 +28,7 @@ public sealed class SettingsForm : Form
     private readonly ToggleSwitch _shotCursor = new();
     private readonly ToggleSwitch _toolbar = new();
     private readonly ToggleSwitch _sound = new();
+    private readonly ToggleSwitch _notifications = new();
     private readonly ToggleSwitch _autoStart = new();
     private readonly ToggleSwitch _askLocation = new();
     private readonly ToggleSwitch _mouseChord = new();
@@ -289,6 +290,7 @@ public sealed class SettingsForm : Form
         AddToggleRow(table, Loc.T("Спрашивать папку при сохранении", "Ask for folder when saving"), Loc.T("Каждый раз открывается окно выбора места", "A file dialog opens every time"), _askLocation);
         AddToggleRow(table, Loc.T("Копировать скриншот в буфер обмена", "Copy screenshot to the clipboard"), "", _copy);
         AddToggleRow(table, Loc.T("Звуковой сигнал при снимке", "Sound on screenshot"), "", _sound);
+        AddToggleRow(table, Loc.T("Уведомления в трее", "Tray notifications"), Loc.T("Всплывающие сообщения о сохранении, записи и ошибках", "Balloon messages about saving, recording and errors"), _notifications);
         AddToggleRow(table, Loc.T("Запускать при входе в Windows", "Run at Windows startup"), "", _autoStart);
 
         _languageCombo.Width = 220;
@@ -450,6 +452,7 @@ public sealed class SettingsForm : Form
         _shotCursor.Checked = Result.ShowCursorOnScreenshot;
         _toolbar.Checked = Result.ShowToolbar;
         _sound.Checked = Result.PlaySound;
+        _notifications.Checked = Result.ShowNotifications;
         _autoStart.Checked = Result.AutoStart;
         _askLocation.Checked = Result.AskSaveLocation;
         _mouseChord.Checked = Result.MouseChordShot;
@@ -574,6 +577,7 @@ public sealed class SettingsForm : Form
         Result.ShowCursorOnScreenshot = _shotCursor.Checked;
         Result.ShowToolbar = _toolbar.Checked;
         Result.PlaySound = _sound.Checked;
+        Result.ShowNotifications = _notifications.Checked;
         Result.AutoStart = _autoStart.Checked;
         Result.AskSaveLocation = _askLocation.Checked;
         Result.MouseChordShot = _mouseChord.Checked;

@@ -18,6 +18,7 @@ public sealed class AppSettings
     public bool AskSaveLocation { get; set; } = false;
     public bool MouseChordShot { get; set; } = true;
     public bool PlaySound { get; set; } = true;
+    public bool ShowNotifications { get; set; } = true;
     public bool AutoStart { get; set; } = false;
     public bool RecordCursor { get; set; } = true;
     public bool RecordMicrophone { get; set; } = true;
@@ -70,6 +71,7 @@ public static class SettingsStore
                         AskSaveLocation = MiniJson.GetBool(map, "AskSaveLocation", false),
                         MouseChordShot = MiniJson.GetBool(map, "MouseChordShot", true),
                         PlaySound = MiniJson.GetBool(map, "PlaySound", true),
+                        ShowNotifications = MiniJson.GetBool(map, "ShowNotifications", true),
                         AutoStart = MiniJson.GetBool(map, "AutoStart", false),
                         RecordCursor = MiniJson.GetBool(map, "RecordCursor", true),
                         RecordMicrophone = MiniJson.GetBool(map, "RecordMicrophone", true),
@@ -117,6 +119,7 @@ public static class SettingsStore
                 new("AskSaveLocation", settings.AskSaveLocation),
                 new("MouseChordShot", settings.MouseChordShot),
                 new("PlaySound", settings.PlaySound),
+                new("ShowNotifications", settings.ShowNotifications),
                 new("AutoStart", settings.AutoStart),
                 new("RecordCursor", settings.RecordCursor),
                 new("RecordMicrophone", settings.RecordMicrophone),
