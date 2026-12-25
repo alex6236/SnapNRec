@@ -500,6 +500,7 @@ private void TakeActiveWindowShot()
 
         _bar = new RecordingBar();
         _bar.StopRequested += StopVideo;
+        _bar.CancelRequested += CancelVideo;
         _bar.SetLevelStates(
             _settings.RecordSystemAudio,
             _settings.RecordMicrophone,
@@ -574,6 +575,45 @@ private void TakeActiveWindowShot()
             MessageBox.Show(Loc.T("Запись завершилась без файла.\n", "Recording finished without a file.\n") + Trim(error), Loc.T("Ошибка записи", "Recording error"),
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
+    }
+
+    private void CancelVideo()
+    {
+        _recordTimer.Stop();
+        _levelTimer.Stop();
+
+        try
+        {
+            _bar?.Close();
+            _bar?.Dispose();
+        }
+        catch
+        {
+        }
+
+        _bar = null;
+
+        try
+        {
+            _frame?.Close();
+            _frame?.Dispose();
+        }
+        catch
+        {
+        }
+
+        _frame = null;
+
+        if (_recorder == null)
+        {
+            return;
+        }
+
+        _recorder.Cancel();
+        _recorder.Dispose();
+        _recorder = null;
+
+        Notify(Loc.T("Запись отменена", "Recording cancelled"), Loc.T("Видео не сохранено.", "The video was not saved."));
     }
 
     private static string Trim(string text)

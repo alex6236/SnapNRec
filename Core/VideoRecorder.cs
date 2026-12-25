@@ -28,6 +28,7 @@ public sealed class VideoRecorder : IDisposable
     private MfVideoWriter? _writer;
     private Thread? _thread;
     private volatile bool _stopRequested;
+    private bool _cancelled;
     private string _tempPath = "";
     private string _error = "";
 
@@ -155,6 +156,7 @@ public sealed class VideoRecorder : IDisposable
         OutputPath = output;
         _tempPath = temp;
         _stopRequested = false;
+        _cancelled = false;
 
         if (_audioActive)
         {
@@ -544,6 +546,13 @@ public sealed class VideoRecorder : IDisposable
         return 1f;
     }
 
+    /// <summary>Остановить запись и удалить записанное (видео не сохраняется).</summary>
+    public void Cancel()
+    {
+        _cancelled = true;
+        Stop();
+    }
+
     public void Stop()
     {
         _watch.Stop();
@@ -571,7 +580,11 @@ public sealed class VideoRecorder : IDisposable
 
         if (!string.IsNullOrEmpty(_tempPath) && File.Exists(_tempPath))
         {
-            if (string.IsNullOrEmpty(_error))
+            if (_cancelled)
+            {
+                TryDelete(_tempPath);
+            }
+            else if (string.IsNullOrEmpty(_error))
             {
                 TryMove(_tempPath, OutputPath);
             }

@@ -56,13 +56,14 @@ public sealed class RecordingBar : Form
     private bool _dragging;
 
     public event Action? StopRequested;
+    public event Action? CancelRequested;
 
     public RecordingBar()
     {
         Text = Loc.T("Запись видео", "Video recording");
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
-        ClientSize = new Size(320, 150);
+        ClientSize = new Size(412, 150);
         TopMost = true;
         ShowInTaskbar = false;
         BackColor = Color.FromArgb(24, 24, 24);
@@ -101,6 +102,18 @@ public sealed class RecordingBar : Form
         stop.FlatAppearance.BorderSize = 0;
         stop.Click += (_, _) => StopRequested?.Invoke();
 
+        var cancel = new Button
+        {
+            Text = Loc.T("Отмена", "Cancel"),
+            Size = new Size(88, 34),
+            Location = new Point(ClientSize.Width - 196, 20),
+            FlatStyle = FlatStyle.Flat,
+            BackColor = Color.FromArgb(55, 55, 55),
+            ForeColor = Color.White
+        };
+        cancel.FlatAppearance.BorderSize = 0;
+        cancel.Click += (_, _) => CancelRequested?.Invoke();
+
         _levels.Location = new Point(10, 66);
         _levels.Size = new Size(ClientSize.Width - 20, 72);
 
@@ -109,6 +122,7 @@ public sealed class RecordingBar : Form
         Controls.Add(_hintLabel);
         Controls.Add(_levels);
         Controls.Add(stop);
+        Controls.Add(cancel);
 
         Rectangle work = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 800);
         Location = new Point(work.Right - Width - 24, work.Bottom - Height - 24);
