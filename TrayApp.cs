@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -67,7 +67,7 @@ private const int HotkeyRegion = 1;
             _bar?.UpdateTime(_recorder.Elapsed);
             if (_settings.VideoMaxMinutes > 0 && _recorder.Elapsed >= TimeSpan.FromMinutes(_settings.VideoMaxMinutes))
             {
-                Notify("Запись остановлена", "Достигнут лимит времени записи: " + _settings.VideoMaxMinutes + " мин.");
+                Notify(Loc.T("Запись остановлена", "Recording stopped"), Loc.T("Достигнут лимит времени записи: ", "Recording time limit reached: ") + _settings.VideoMaxMinutes + Loc.T(" мин.", " min."));
                 StopVideo();
                 return;
             }
@@ -119,22 +119,22 @@ private const int HotkeyRegion = 1;
     private ContextMenuStrip BuildMenu()
     {
         var menu = new ContextMenuStrip();
-menu.Items.Add(new ToolStripMenuItem("Скриншот области   (" + DescribeHotkey(_settings.HotkeyRegion) + ")", null, (_, _) => TakeRegionShot())
+menu.Items.Add(new ToolStripMenuItem(Loc.T("Скриншот области   (", "Screenshot of area   (") + DescribeHotkey(_settings.HotkeyRegion) + ")", null, (_, _) => TakeRegionShot())
         {
             Font = new Font(menu.Font, FontStyle.Bold)
         });
-        menu.Items.Add(new ToolStripMenuItem("Скриншот активного окна   (" + DescribeHotkey(_settings.HotkeyActiveWindow) + ")", null, (_, _) => TakeActiveWindowShot()));
-        menu.Items.Add(new ToolStripMenuItem("Скриншот всего экрана   (" + DescribeHotkey(_settings.HotkeyFullScreen) + ")", null, (_, _) => TakeFullShot()));
+        menu.Items.Add(new ToolStripMenuItem(Loc.T("Скриншот активного окна   (", "Screenshot of active window   (") + DescribeHotkey(_settings.HotkeyActiveWindow) + ")", null, (_, _) => TakeActiveWindowShot()));
+        menu.Items.Add(new ToolStripMenuItem(Loc.T("Скриншот всего экрана   (", "Screenshot of full screen   (") + DescribeHotkey(_settings.HotkeyFullScreen) + ")", null, (_, _) => TakeFullShot()));
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(new ToolStripMenuItem("Записать видео области   (" + DescribeHotkey(_settings.HotkeyVideo) + ")", null, (_, _) => StartVideo(false)));
-        menu.Items.Add(new ToolStripMenuItem("Записать видео всего экрана", null, (_, _) => StartVideo(true)));
+        menu.Items.Add(new ToolStripMenuItem(Loc.T("Записать видео области   (", "Record area video   (") + DescribeHotkey(_settings.HotkeyVideo) + ")", null, (_, _) => StartVideo(false)));
+        menu.Items.Add(new ToolStripMenuItem(Loc.T("Записать видео всего экрана", "Record full screen video"), null, (_, _) => StartVideo(true)));
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(new ToolStripMenuItem("История", null, (_, _) => OpenHistory()));
-        menu.Items.Add(new ToolStripMenuItem("Папка со скриншотами", null, (_, _) => Storage.RevealInExplorer(_settings.ScreenshotFolder)));
-        menu.Items.Add(new ToolStripMenuItem("Папка с видео", null, (_, _) => Storage.RevealInExplorer(_settings.VideoFolder)));
+        menu.Items.Add(new ToolStripMenuItem(Loc.T("История", "History"), null, (_, _) => OpenHistory()));
+        menu.Items.Add(new ToolStripMenuItem(Loc.T("Папка со скриншотами", "Screenshots folder"), null, (_, _) => Storage.RevealInExplorer(_settings.ScreenshotFolder)));
+        menu.Items.Add(new ToolStripMenuItem(Loc.T("Папка с видео", "Videos folder"), null, (_, _) => Storage.RevealInExplorer(_settings.VideoFolder)));
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add(new ToolStripMenuItem("Настройки…", null, (_, _) => OpenSettings()));
-        menu.Items.Add(new ToolStripMenuItem("Выход", null, (_, _) =>
+        menu.Items.Add(new ToolStripMenuItem(Loc.T("Настройки…", "Settings…"), null, (_, _) => OpenSettings()));
+        menu.Items.Add(new ToolStripMenuItem(Loc.T("Выход", "Exit"), null, (_, _) =>
         {
             Cleanup();
             ExitThread();
@@ -193,7 +193,7 @@ failed |= RegisterAction(HotkeyRegion, _settings.HotkeyRegion,
         {
             SettingsStore.Save(_settings);
             _tray.ContextMenuStrip = BuildMenu();
-Notify("Горячие клавиши", "Некоторые сочетания были заняты, я подобрал свободные: " +
+Notify(Loc.T("Горячие клавиши", "Hotkeys"), Loc.T("Некоторые сочетания были заняты, я подобрал свободные: ", "Some hotkeys were taken, so free ones were picked: ") +
                                       DescribeHotkey(_settings.HotkeyRegion) + ", " +
                                       DescribeHotkey(_settings.HotkeyActiveWindow) + ", " +
                                       DescribeHotkey(_settings.HotkeyFullScreen) + ", " +
@@ -202,13 +202,13 @@ Notify("Горячие клавиши", "Некоторые сочетания �
 
         if (failed)
         {
-            Notify("Горячие клавиши", "Не удалось занять одно из сочетаний. Задайте другое в настройках.");
+            Notify(Loc.T("Горячие клавиши", "Hotkeys"), Loc.T("Не удалось занять одно из сочетаний. Задайте другое в настройках.", "Could not register a hotkey. Please choose another in settings."));
         }
     }
 
     private static string DescribeHotkey(string value)
     {
-        return string.IsNullOrWhiteSpace(value) ? "выключено" : value;
+        return string.IsNullOrWhiteSpace(value) ? Loc.T("выключено", "off") : value;
     }
 
     private bool RegisterAction(int id, string preferred, string[] fallbacks, Action action, Action<string> assign)
@@ -254,7 +254,7 @@ private void TakeActiveWindowShot()
         Rectangle area = ScreenCapture.GetForegroundWindowBounds();
         if (area.IsEmpty)
         {
-            Notify("Скриншот активного окна", "Не удалось найти активное окно — снимаю весь экран.");
+            Notify(Loc.T("Скриншот активного окна", "Screenshot of active window"), Loc.T("Не удалось найти активное окно — снимаю весь экран.", "Could not find the active window — capturing the full screen."));
             TakeFullShot();
             return;
         }
@@ -317,7 +317,7 @@ private void TakeActiveWindowShot()
         }
         catch (Exception ex)
         {
-            MessageBox.Show("Не удалось сделать скриншот:\n" + ex.Message, "Ошибка",
+            MessageBox.Show(Loc.T("Не удалось сделать скриншот:\n", "Could not take a screenshot:\n") + ex.Message, Loc.T("Ошибка", "Error"),
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         finally
@@ -336,11 +336,11 @@ private void TakeActiveWindowShot()
 
         if (!string.IsNullOrEmpty(overlay.SavedPath))
         {
-            Notify("Скриншот сохранён", overlay.SavedPath!);
+            Notify(Loc.T("Скриншот сохранён", "Screenshot saved"), overlay.SavedPath!);
         }
         else if (overlay.CopiedOnly)
         {
-            Notify("Скриншот скопирован", "Изображение в буфере обмена. Файл не сохранялся.");
+            Notify(Loc.T("Скриншот скопирован", "Screenshot copied"), Loc.T("Изображение в буфере обмена. Файл не сохранялся.", "Image is in the clipboard. The file was not saved."));
         }
         else if (overlay.Confirmed && overlay.SelectedRegion.Width > 0)
         {
@@ -358,7 +358,7 @@ private void TakeActiveWindowShot()
             {
                 using var dialog = new SaveFileDialog
                 {
-                    Title = "Куда сохранить скриншот",
+                    Title = Loc.T(Loc.T("Куда сохранить скриншот", "Where to save the screenshot"), "Where to save the screenshot"),
                     Filter = "PNG|*.png",
                     FileName = Path.GetFileName(Storage.BuildScreenshotPath(_settings)),
                     InitialDirectory = _settings.ScreenshotFolder
@@ -388,14 +388,14 @@ private void TakeActiveWindowShot()
             string text = path;
             if (_settings.CopyToClipboard && Storage.TryCopyToClipboard(bitmap))
             {
-                text = path + "\nТакже скопировано в буфер обмена.";
+                text = path + Loc.T("\nТакже скопировано в буфер обмена.", "\nAlso copied to the clipboard.");
             }
 
-            Notify("Скриншот сохранён", text);
+            Notify(Loc.T("Скриншот сохранён", "Screenshot saved"), text);
         }
         catch (Exception ex)
         {
-            MessageBox.Show("Не удалось сохранить скриншот:\n" + ex.Message, "Ошибка",
+            MessageBox.Show(Loc.T("Не удалось сохранить скриншот:\n", "Could not save the screenshot:\n") + ex.Message, Loc.T("Ошибка", "Error"),
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
@@ -439,7 +439,7 @@ private void TakeActiveWindowShot()
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Не удалось выбрать область записи:\n" + ex.Message, "Ошибка",
+                MessageBox.Show(Loc.T("Не удалось выбрать область записи:\n", "Could not select the recording area:\n") + ex.Message, Loc.T("Ошибка", "Error"),
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -454,8 +454,8 @@ private void TakeActiveWindowShot()
         {
             using var dialog = new SaveFileDialog
             {
-                Title = "Куда сохранить видео",
-                Filter = "Видео MP4|*.mp4",
+                Title = Loc.T("Куда сохранить видео", "Where to save the video"),
+                Filter = Loc.T("Видео MP4|*.mp4", "MP4 video|*.mp4"),
                 FileName = Path.GetFileName(Storage.BuildVideoPath(_settings)),
                 InitialDirectory = _settings.VideoFolder
             };
@@ -489,7 +489,7 @@ private void TakeActiveWindowShot()
         var recorder = new VideoRecorder();
         if (!recorder.Start(area, _settings, out string error, requestedPath))
         {
-            MessageBox.Show(error, "Запись видео", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(error, Loc.T("Запись видео", "Video recording"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
             recorder.Dispose();
             return;
         }
@@ -512,12 +512,12 @@ private void TakeActiveWindowShot()
         _levelTimer.Start();
         if (recorder.MicrophoneFailed || recorder.SystemAudioFailed)
         {
-            string what = recorder.MicrophoneFailed ? "микрофон" : "звук компьютера";
-            Notify("Часть звука не записывается", "Не удалось включить " + what + ". Запись идёт без этой дорожки.");
+            string what = recorder.MicrophoneFailed ? Loc.T("микрофон", "microphone") : Loc.T("звук компьютера", "system sound");
+            Notify(Loc.T("Часть звука не записывается", "Some audio is not being recorded"), Loc.T("Не удалось включить ", "Could not enable ") + what + Loc.T(". Запись идёт без этой дорожки.", ". Recording continues without this track."));
         }
         else
         {
-            Notify("Запись началась", "Нажмите ту же горячую клавишу ещё раз или кнопку «Стоп», чтобы закончить.");
+            Notify(Loc.T("Запись началась", "Recording started"), Loc.T("Нажмите ту же горячую клавишу ещё раз или кнопку «Стоп», чтобы закончить.", "Press the same hotkey again or click Stop to finish."));
         }
     }
 
@@ -563,15 +563,15 @@ private void TakeActiveWindowShot()
         if (!string.IsNullOrEmpty(path) && File.Exists(path))
         {
             var info = new FileInfo(path);
-            Notify("Видео сохранено", path + "\nРазмер: " + (info.Length / 1024.0 / 1024.0).ToString("0.0") + " МБ");
+            Notify(Loc.T("Видео сохранено", "Video saved"), path + Loc.T("\nРазмер: ", "\nSize: ") + (info.Length / 1024.0 / 1024.0).ToString("0.0") + Loc.T(" МБ", " MB"));
             if (micSilent)
             {
-                Notify("Микрофон записал тишину", "Проверьте, что микрофон включён и уровень его громкости в Windows не на нуле.");
+                Notify(Loc.T("Микрофон записал тишину", "Microphone recorded silence"), Loc.T("Проверьте, что микрофон включён и уровень его громкости в Windows не на нуле.", "Make sure the microphone is on and its volume in Windows is not zero."));
             }
         }
         else
         {
-            MessageBox.Show("Запись завершилась без файла.\n" + Trim(error), "Ошибка записи",
+            MessageBox.Show(Loc.T("Запись завершилась без файла.\n", "Recording finished without a file.\n") + Trim(error), Loc.T("Ошибка записи", "Recording error"),
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
@@ -580,7 +580,7 @@ private void TakeActiveWindowShot()
     {
         if (string.IsNullOrWhiteSpace(text))
         {
-            return "Программа записи не сообщила подробностей.";
+            return Loc.T("Программа записи не сообщила подробностей.", "The recorder did not provide details.");
         }
 
         return text.Length > 900 ? text.Substring(text.Length - 900) : text;
@@ -618,10 +618,12 @@ private void TakeActiveWindowShot()
             _settings = form.Result;
             SettingsStore.Save(_settings);
             Storage.EnsureFolders(_settings);
+            Loc.Apply(_settings.Language);
+            _tray.ContextMenuStrip?.Dispose();
             _tray.ContextMenuStrip = BuildMenu();
             RegisterHotkeys();
             UpdateMouseChord();
-            Notify("Настройки сохранены", "Новые параметры уже действуют.");
+            Notify(Loc.T("Настройки сохранены", "Settings saved"), Loc.T("Новые параметры уже действуют.", "The new settings are now in effect."));
         }
     }
 

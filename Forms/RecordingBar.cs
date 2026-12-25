@@ -59,7 +59,7 @@ public sealed class RecordingBar : Form
 
     public RecordingBar()
     {
-        Text = "Запись видео";
+        Text = Loc.T("Запись видео", "Video recording");
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         ClientSize = new Size(320, 150);
@@ -84,14 +84,14 @@ public sealed class RecordingBar : Form
         _timerLabel.AutoSize = true;
         _timerLabel.Location = new Point(38, 8);
 
-        _hintLabel.Text = "Идёт запись экрана";
+        _hintLabel.Text = Loc.T("Идёт запись экрана", "Screen recording in progress");
         _hintLabel.ForeColor = Color.FromArgb(170, 170, 170);
         _hintLabel.AutoSize = true;
         _hintLabel.Location = new Point(14, 48);
 
         var stop = new Button
         {
-            Text = "Стоп",
+            Text = Loc.T("Стоп", "Stop"),
             Size = new Size(88, 34),
             Location = new Point(ClientSize.Width - 100, 20),
             FlatStyle = FlatStyle.Flat,

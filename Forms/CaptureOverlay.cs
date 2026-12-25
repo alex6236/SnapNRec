@@ -160,30 +160,30 @@ public sealed class CaptureOverlay : Form
 
     private void BuildButtonDefs()
     {
-        _buttonDefs.Add((IdMove, "Переместить выделение", BtnSize));
-        _buttonDefs.Add((IdArrow, "Стрелка", BtnSize));
-        _buttonDefs.Add((IdPen, "Карандаш", BtnSize));
-        _buttonDefs.Add((IdLine, "Линия", BtnSize));
-        _buttonDefs.Add((IdRect, "Прямоугольник", BtnSize));
-        _buttonDefs.Add((IdEllipse, "Эллипс", BtnSize));
-        _buttonDefs.Add((IdText, "Текст", BtnSize));
-        _buttonDefs.Add((IdNumber, "Номера: клик ставит 1, 2, 3…", BtnSize));
-        _buttonDefs.Add((IdOcr, "Распознать текст (OCR)", BtnSize));
-        _buttonDefs.Add((IdBlur, "Мозаика", BtnSize));
-        _buttonDefs.Add((IdUndo, "Отменить (Ctrl+Z)", BtnSize));
-        _buttonDefs.Add((IdThinner, "Тоньше", 24));
-        _buttonDefs.Add((IdWidth, "Толщина линии", 34));
-        _buttonDefs.Add((IdThicker, "Толще", 24));
+        _buttonDefs.Add((IdMove, Loc.T("Переместить выделение", "Move selection"), BtnSize));
+        _buttonDefs.Add((IdArrow, Loc.T("Стрелка", "Arrow"), BtnSize));
+        _buttonDefs.Add((IdPen, Loc.T("Карандаш", "Pen"), BtnSize));
+        _buttonDefs.Add((IdLine, Loc.T("Линия", "Line"), BtnSize));
+        _buttonDefs.Add((IdRect, Loc.T("Прямоугольник", "Rectangle"), BtnSize));
+        _buttonDefs.Add((IdEllipse, Loc.T("Эллипс", "Ellipse"), BtnSize));
+        _buttonDefs.Add((IdText, Loc.T("Текст", "Text"), BtnSize));
+        _buttonDefs.Add((IdNumber, Loc.T("Номера: клик ставит 1, 2, 3…", "Numbers: click puts 1, 2, 3…"), BtnSize));
+        _buttonDefs.Add((IdOcr, Loc.T("Распознать текст (OCR)", "Recognize text (OCR)"), BtnSize));
+        _buttonDefs.Add((IdBlur, Loc.T("Мозаика", "Pixelate"), BtnSize));
+        _buttonDefs.Add((IdUndo, Loc.T("Отменить (Ctrl+Z)", "Undo (Ctrl+Z)"), BtnSize));
+        _buttonDefs.Add((IdThinner, Loc.T("Тоньше", "Thinner"), 24));
+        _buttonDefs.Add((IdWidth, Loc.T("Толщина линии", "Line width"), 34));
+        _buttonDefs.Add((IdThicker, Loc.T("Толще", "Thicker"), 24));
 
         for (int i = 0; i < Palette.Length; i++)
         {
-            _buttonDefs.Add((IdColor0 + i, "Цвет", 20));
+            _buttonDefs.Add((IdColor0 + i, Loc.T("Цвет", "Color"), 20));
         }
 
-        _buttonDefs.Add((IdCopy, "Копировать (Ctrl+C)", BtnSize));
-        _buttonDefs.Add((IdSave, "Сохранить (Ctrl+S)", BtnSize));
-        _buttonDefs.Add((IdPrint, "Печать (Ctrl+P)", BtnSize));
-        _buttonDefs.Add((IdClose, "Закрыть (Esc)", BtnSize));
+        _buttonDefs.Add((IdCopy, Loc.T("Копировать (Ctrl+C)", "Copy (Ctrl+C)"), BtnSize));
+        _buttonDefs.Add((IdSave, Loc.T("Сохранить (Ctrl+S)", "Save (Ctrl+S)"), BtnSize));
+        _buttonDefs.Add((IdPrint, Loc.T("Печать (Ctrl+P)", "Print (Ctrl+P)"), BtnSize));
+        _buttonDefs.Add((IdClose, Loc.T("Закрыть (Esc)", "Close (Esc)"), BtnSize));
     }
 
     protected override void OnShown(EventArgs e)
@@ -280,8 +280,8 @@ public sealed class CaptureOverlay : Form
             }
 
             DrawHint(g, _mode == CaptureMode.Video
-                ? "Выделите область для записи видео  ·  Esc — отмена"
-                : "Выделите область для скриншота  ·  Esc — отмена");
+                ? Loc.T("Выделите область для записи видео  ·  Esc — отмена", "Select a video recording area  ·  Esc — cancel")
+                : Loc.T("Выделите область для скриншота  ·  Esc — отмена", "Select a screenshot area  ·  Esc — cancel"));
             return;
         }
 
@@ -1439,7 +1439,7 @@ public sealed class CaptureOverlay : Form
     {
         CommitText();
         using Bitmap bitmap = RenderResult();
-        using var document = new PrintDocument { DocumentName = "Скриншот" };
+        using var document = new PrintDocument { DocumentName = Loc.T("Скриншот", "Screenshot") };
         document.PrintPage += (_, e) =>
         {
             Rectangle bounds = e.MarginBounds;
@@ -1480,7 +1480,7 @@ public sealed class CaptureOverlay : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Не удалось напечатать:\n" + ex.Message, "Печать",
+            MessageBox.Show(this, Loc.T("Не удалось напечатать:\n", "Could not print:\n") + ex.Message, Loc.T("Печать", "Print"),
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
@@ -1499,7 +1499,7 @@ public sealed class CaptureOverlay : Form
         {
             if (!OcrService.IsAvailable(out string unavailable))
             {
-                MessageBox.Show(this, unavailable, "Распознавание текста",
+                MessageBox.Show(this, unavailable, Loc.T("Распознавание текста", "Text recognition"),
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
@@ -1509,7 +1509,7 @@ public sealed class CaptureOverlay : Form
             {
                 if (!IsDisposed)
                 {
-                    MessageBox.Show(this, "На изображении не найден текст.", "Распознавание текста",
+                    MessageBox.Show(this, Loc.T("На изображении не найден текст.", "No text was found in the image."), Loc.T("Распознавание текста", "Text recognition"),
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
 
@@ -1524,8 +1524,8 @@ public sealed class CaptureOverlay : Form
             {
                 if (!IsDisposed)
                 {
-                    MessageBox.Show(this, "Текст распознан, но скопировать его не удалось:\n" + ex.Message + "\n\n" + Preview(text),
-                        "Распознавание текста", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(this, Loc.T("Текст распознан, но скопировать его не удалось:\n", "Text recognized but could not copy it:\n") + ex.Message + "\n\n" + Preview(text),
+                        Loc.T("Распознавание текста", "Text recognition"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
 
                 return;
@@ -1533,15 +1533,15 @@ public sealed class CaptureOverlay : Form
 
             if (!IsDisposed)
             {
-                MessageBox.Show(this, "Текст распознан и скопирован в буфер обмена.\n\n" + Preview(text),
-                    "Распознавание текста", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, Loc.T("Текст распознан и скопирован в буфер обмена.\n\n", "Text recognized and copied to the clipboard.\n\n") + Preview(text),
+                    Loc.T("Распознавание текста", "Text recognition"), MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
         catch (Exception ex)
         {
             if (!IsDisposed)
             {
-                MessageBox.Show(this, "Не удалось распознать текст:\n" + ex.Message, "Распознавание текста",
+                MessageBox.Show(this, Loc.T("Не удалось распознать текст:\n", "Could not recognize text:\n") + ex.Message, Loc.T("Распознавание текста", "Text recognition"),
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
@@ -1566,7 +1566,7 @@ public sealed class CaptureOverlay : Form
         using Bitmap bitmap = RenderResult();
         if (!Storage.TryCopyToClipboard(bitmap))
         {
-            MessageBox.Show(this, "Не удалось скопировать изображение в буфер обмена.", "Ошибка",
+            MessageBox.Show(this, Loc.T("Не удалось скопировать изображение в буфер обмена.", "Could not copy the image to the clipboard."), Loc.T("Ошибка", "Error"),
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
@@ -1587,7 +1587,7 @@ public sealed class CaptureOverlay : Form
         {
             using var dialog = new SaveFileDialog
             {
-                Title = "Куда сохранить скриншот",
+                Title = Loc.T(Loc.T("Куда сохранить скриншот", "Where to save the screenshot"), "Where to save the screenshot"),
                 Filter = "PNG|*.png",
                 FileName = Path.GetFileName(Storage.BuildScreenshotPath(_settings)),
                 InitialDirectory = _settings.ScreenshotFolder
@@ -1613,7 +1613,7 @@ public sealed class CaptureOverlay : Form
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Не удалось сохранить файл:\n" + ex.Message, "Ошибка",
+                MessageBox.Show(this, Loc.T("Не удалось сохранить файл:\n", "Could not save the file:\n") + ex.Message, Loc.T("Ошибка", "Error"),
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -1626,7 +1626,7 @@ public sealed class CaptureOverlay : Form
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Не удалось сохранить файл:\n" + ex.Message, "Ошибка",
+                MessageBox.Show(this, Loc.T("Не удалось сохранить файл:\n", "Could not save the file:\n") + ex.Message, Loc.T("Ошибка", "Error"),
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }

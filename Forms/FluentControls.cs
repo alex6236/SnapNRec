@@ -1,7 +1,8 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using Skrinshoter.Core;
 
 namespace Skrinshoter.Forms;
 
@@ -453,8 +454,8 @@ public sealed class HotkeyBox : Control
         }
 
         string text = _capturing
-            ? "Нажмите сочетание клавиш…"
-            : IsEmpty ? "Не задано" : Pretty(_value);
+            ? Loc.T("Нажмите сочетание клавиш…", "Press a hotkey…")
+            : IsEmpty ? Loc.T("Не задано", "Not set") : Pretty(_value);
 
         Color color = _capturing ? AccentColor : IsEmpty ? MutedColor : TextColor;
 

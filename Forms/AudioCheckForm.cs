@@ -20,7 +20,7 @@ public sealed class AudioCheckForm : Form
     public AudioCheckForm(AppSettings settings)
     {
         _settings = settings;
-        Text = "Звук перед записью";
+        Text = Loc.T("Звук перед записью", "Sound before recording");
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         TopMost = true;
@@ -33,7 +33,7 @@ public sealed class AudioCheckForm : Form
 
         var title = new Label
         {
-            Text = "Проверка звука перед записью",
+            Text = Loc.T("Проверка звука перед записью", "Sound check before recording"),
             ForeColor = Color.White,
             Font = new Font("Segoe UI Semibold", 11f),
             AutoSize = true,
@@ -45,7 +45,7 @@ public sealed class AudioCheckForm : Form
         _levels.SystemEnabled = settings.RecordSystemAudio;
         _levels.MicrophoneEnabled = settings.RecordMicrophone;
 
-        _hint.Text = "Убедитесь, что полоски двигаются, когда вы говорите или играет звук.";
+        _hint.Text = Loc.T("Убедитесь, что полоски двигаются, когда вы говорите или играет звук.", "Make sure the bars move when you speak or sound is playing.");
         _hint.ForeColor = Color.FromArgb(170, 170, 170);
         _hint.AutoSize = false;
         _hint.Location = new Point(16, 128);
@@ -53,7 +53,7 @@ public sealed class AudioCheckForm : Form
 
         var start = new FluentButton
         {
-            Text = "Начать запись",
+            Text = Loc.T("Начать запись", "Start recording"),
             Width = 140,
             Height = 34,
             Accent = true,
@@ -67,7 +67,7 @@ public sealed class AudioCheckForm : Form
 
         var cancel = new FluentButton
         {
-            Text = "Отмена",
+            Text = Loc.T("Отмена", "Cancel"),
             Width = 96,
             Height = 34,
             Location = new Point(ClientSize.Width - 270, 154)

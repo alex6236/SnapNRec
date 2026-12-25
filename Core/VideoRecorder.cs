@@ -107,7 +107,7 @@ public sealed class VideoRecorder : IDisposable
 
         if (area.Width < 16 || area.Height < 16)
         {
-            error = "Область записи слишком маленькая.";
+            error = Loc.T("Область записи слишком маленькая.", "Recording area is too small.");
             return false;
         }
 
@@ -115,7 +115,7 @@ public sealed class VideoRecorder : IDisposable
         int height = area.Height - (area.Height % 2);
         if (width < 16 || height < 16)
         {
-            error = "Область записи слишком маленькая.";
+            error = Loc.T("Область записи слишком маленькая.", "Recording area is too small.");
             return false;
         }
 
@@ -130,7 +130,7 @@ public sealed class VideoRecorder : IDisposable
         }
         catch (Exception ex)
         {
-            error = "Не удалось создать папку для видео: " + ex.Message;
+            error = Loc.T("Не удалось создать папку для видео: ", "Could not create the video folder: ") + ex.Message;
             return false;
         }
 
@@ -407,7 +407,7 @@ public sealed class VideoRecorder : IDisposable
             _systemConverter = new PcmTo44100(_systemFormat);
             if (!_systemConverter.IsSupported)
             {
-                Log.Write("system audio: неподдерживаемый формат " + _systemFormat);
+                Log.Write(Loc.T("system audio: неподдерживаемый формат ", "system audio: unsupported format ") + _systemFormat);
                 StopSystemAudio();
                 return false;
             }
@@ -452,7 +452,7 @@ public sealed class VideoRecorder : IDisposable
             MMDevice? device = FindMicDevice(deviceName);
             if (device == null)
             {
-                Log.Write("mic: устройство не найдено");
+                Log.Write(Loc.T("mic: устройство не найдено", "mic: device not found"));
                 return false;
             }
 
@@ -463,7 +463,7 @@ public sealed class VideoRecorder : IDisposable
             _micConverter = new PcmTo44100(_micFormat);
             if (!_micConverter.IsSupported)
             {
-                Log.Write("mic: неподдерживаемый формат " + _micFormat);
+                Log.Write(Loc.T("mic: неподдерживаемый формат ", "mic: unsupported format ") + _micFormat);
                 StopMicrophone();
                 return false;
             }
@@ -558,7 +558,7 @@ public sealed class VideoRecorder : IDisposable
         {
             if (!thread.Join(10000))
             {
-                Log.Write("rec thread: остановка затянулась");
+                Log.Write(Loc.T("rec thread: остановка затянулась", "rec thread: stop timed out"));
             }
 
             _thread = null;

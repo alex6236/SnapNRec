@@ -15,9 +15,11 @@ namespace Skrinshoter.Core;
 /// </summary>
 public static class OcrService
 {
-    private const string NoLanguageMessage =
-        "В Windows не установлен языковой компонент для распознавания текста.\n" +
-        "Откройте: Параметры → Время и язык → Язык и регион → Русский → Параметры языка → Распознавание текста.";
+    private static string NoLanguageMessage => Loc.T(
+        Loc.T("В Windows не установлен языковой компонент для распознавания текста.\n", "The Windows text recognition language component is not installed.\n") +
+        Loc.T("Откройте: Параметры → Время и язык → Язык и регион → Русский → Параметры языка → Распознавание текста.", "Open: Settings → Time and language → Language and region → add a language → Language options → Optical character recognition."),
+        "The Windows text recognition language component is not installed.\n" +
+        "Open: Settings → Time & language → Language & region → add a language → Language options → Optical character recognition.");
 
     private const int PixelFormatBgra8 = 87;
     private const int BitmapAlphaIgnore = 2;
@@ -72,7 +74,7 @@ public static class OcrService
         }
         catch (Exception ex)
         {
-            message = "Движок распознавания текста недоступен: " + ex.Message;
+            message = Loc.T("Движок распознавания текста недоступен: ", "Text recognition engine is unavailable: ") + ex.Message;
             return false;
         }
     }
@@ -122,7 +124,7 @@ public static class OcrService
             IntPtr engine = CreateEngine(statics);
             if (engine == IntPtr.Zero)
             {
-                throw new InvalidOperationException("Не удалось запустить движок распознавания текста Windows. Проверьте установленные языковые компоненты.");
+                throw new InvalidOperationException(Loc.T("Не удалось запустить движок распознавания текста Windows. Проверьте установленные языковые компоненты.", "Could not start the Windows text recognition engine. Check the installed language components."));
             }
 
             try
@@ -229,14 +231,14 @@ public static class OcrService
         IntPtr bufferFactory = ActivateFactory("Windows.Storage.Streams.Buffer", IID_IBufferFactory);
         try
         {
-            Check(Fn<FnBufferCreate>(bufferFactory, SlotBufferFactoryCreate)(bufferFactory, (uint)pixels.Length, out IntPtr buffer), "создание буфера");
+            Check(Fn<FnBufferCreate>(bufferFactory, SlotBufferFactoryCreate)(bufferFactory, (uint)pixels.Length, out IntPtr buffer), Loc.T("создание буфера", "creating buffer"));
             try
             {
                 Guid byteAccessId = IID_IBufferByteAccess;
-                Check(Marshal.QueryInterface(buffer, ref byteAccessId, out IntPtr byteAccess), "доступ к буферу");
+                Check(Marshal.QueryInterface(buffer, ref byteAccessId, out IntPtr byteAccess), Loc.T("доступ к буферу", "buffer access"));
                 try
                 {
-                    Check(Fn<FnOutPtr>(byteAccess, SlotByteAccessBuffer)(byteAccess, out IntPtr raw), "доступ к буферу");
+                    Check(Fn<FnOutPtr>(byteAccess, SlotByteAccessBuffer)(byteAccess, out IntPtr raw), Loc.T("доступ к буферу", "buffer access"));
                     Marshal.Copy(pixels, 0, raw, pixels.Length);
                 }
                 finally
@@ -244,15 +246,15 @@ public static class OcrService
                     Release(byteAccess);
                 }
 
-                Check(Fn<FnUInt>(buffer, SlotBufferPutLength)(buffer, (uint)pixels.Length), "размер буфера");
+                Check(Fn<FnUInt>(buffer, SlotBufferPutLength)(buffer, (uint)pixels.Length), Loc.T("размер буфера", "buffer size"));
 
                 IntPtr bitmapStatics = ActivateFactory("Windows.Graphics.Imaging.SoftwareBitmap", IID_ISoftwareBitmapStatics);
                 try
                 {
-                    Check(Fn<FnBitmapCreate>(bitmapStatics, SlotBitmapStaticsCreateCopy)(bitmapStatics, buffer, PixelFormatBgra8, width, height, BitmapAlphaIgnore, out IntPtr software), "подготовка изображения");
+                    Check(Fn<FnBitmapCreate>(bitmapStatics, SlotBitmapStaticsCreateCopy)(bitmapStatics, buffer, PixelFormatBgra8, width, height, BitmapAlphaIgnore, out IntPtr software), Loc.T("подготовка изображения", "preparing image"));
                     try
                     {
-                        Check(Fn<FnRecognize>(engine, SlotEngineRecognizeAsync)(engine, software, out IntPtr operation), "запуск распознавания");
+                        Check(Fn<FnRecognize>(engine, SlotEngineRecognizeAsync)(engine, software, out IntPtr operation), Loc.T("запуск распознавания", "starting recognition"));
                         try
                         {
                             return WaitForText(operation);
@@ -288,14 +290,14 @@ public static class OcrService
         // Статус и код ошибки берём у интерфейса IAsyncInfo (получаем его через QueryInterface),
         // а результат — у самого IAsyncOperation.
         Guid asyncInfoId = IID_IAsyncInfo;
-        Check(Marshal.QueryInterface(operation, ref asyncInfoId, out IntPtr asyncInfo), "ожидание результата");
+        Check(Marshal.QueryInterface(operation, ref asyncInfoId, out IntPtr asyncInfo), Loc.T("ожидание результата", "waiting for result"));
         int status;
         try
         {
             status = 0;
             for (int i = 0; i < 6000; i++)
             {
-                Check(Fn<FnOutUInt>(asyncInfo, SlotAsyncInfoStatus)(asyncInfo, out uint rawStatus), "ожидание результата");
+                Check(Fn<FnOutUInt>(asyncInfo, SlotAsyncInfoStatus)(asyncInfo, out uint rawStatus), Loc.T("ожидание результата", "waiting for result"));
                 status = unchecked((int)rawStatus);
                 if (status != 0)
                 {
@@ -308,7 +310,7 @@ public static class OcrService
             if (status != 1)
             {
                 Fn<FnOutUInt>(asyncInfo, SlotAsyncInfoError)(asyncInfo, out uint error);
-                throw new InvalidOperationException("Распознавание текста не удалось (код 0x" + error.ToString("X8") + ", состояние " + status + ").");
+                throw new InvalidOperationException(Loc.T("Распознавание текста не удалось (код 0x", "Text recognition failed (code 0x") + error.ToString("X8") + Loc.T(", состояние ", ", state ") + status + ").");
             }
         }
         finally
@@ -316,10 +318,10 @@ public static class OcrService
             Release(asyncInfo);
         }
 
-        Check(Fn<FnOutPtr>(operation, SlotAsyncOperationGetResults)(operation, out IntPtr result), "результат распознавания");
+        Check(Fn<FnOutPtr>(operation, SlotAsyncOperationGetResults)(operation, out IntPtr result), Loc.T("результат распознавания", "recognition result"));
         try
         {
-            Check(Fn<FnOutPtr>(result, SlotResultText)(result, out IntPtr hstring), "текст");
+            Check(Fn<FnOutPtr>(result, SlotResultText)(result, out IntPtr hstring), Loc.T("текст", "text"));
             try
             {
                 if (hstring == IntPtr.Zero)
@@ -379,7 +381,7 @@ public static class OcrService
             int hr = RoGetActivationFactory(hstring, ref id, out IntPtr factory);
             if (hr < 0 || factory == IntPtr.Zero)
             {
-                throw new COMException("Не удалось получить доступ к " + className, hr);
+                throw new COMException(Loc.T("Не удалось получить доступ к ", "Could not access ") + className, hr);
             }
 
             return factory;
@@ -392,7 +394,7 @@ public static class OcrService
 
     private static IntPtr CreateHString(string value)
     {
-        Check(WindowsCreateString(value, (uint)value.Length, out IntPtr hstring), "строка");
+        Check(WindowsCreateString(value, (uint)value.Length, out IntPtr hstring), Loc.T("строка", "string"));
         return hstring;
     }
 
@@ -421,7 +423,7 @@ public static class OcrService
     {
         if (hr < 0)
         {
-            throw new COMException("Ошибка распознавания текста (" + what + ")", hr);
+            throw new COMException(Loc.T("Ошибка распознавания текста (", "Text recognition error (") + what + ")", hr);
         }
     }
 

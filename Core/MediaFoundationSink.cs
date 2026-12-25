@@ -103,8 +103,8 @@ internal sealed class MfVideoWriter : IDisposable
         int hr = MFStartup(MF_VERSION, 0);
         if (hr < 0)
         {
-            error = "Не удалось запустить Windows Media Foundation (код 0x" + hr.ToString("X8") + "). " +
-                    "В Windows N может понадобиться пакет Media Feature Pack.";
+            error = Loc.T("Не удалось запустить Windows Media Foundation (код 0x", "Could not start Windows Media Foundation (code 0x") + hr.ToString("X8") + "). " +
+                    Loc.T("В Windows N может понадобиться пакет Media Feature Pack.", "On Windows N you may need the Media Feature Pack.");
             return null;
         }
 
@@ -166,7 +166,7 @@ internal sealed class MfVideoWriter : IDisposable
             hr = MFCreateSinkWriterFromURL(path, IntPtr.Zero, IntPtr.Zero, out writer);
         }
 
-        Check(hr, "создание файла видео");
+        Check(hr, Loc.T("создание файла видео", "creating video file"));
         _writer = writer;
 
         if (audio)
@@ -181,13 +181,13 @@ internal sealed class MfVideoWriter : IDisposable
                 // начнём файл заново без звука
                 Close();
                 int h2 = MFCreateSinkWriterFromURL(path, IntPtr.Zero, IntPtr.Zero, out IntPtr writer2);
-                Check(h2, "создание файла видео");
+                Check(h2, Loc.T("создание файла видео", "creating video file"));
                 _writer = writer2;
             }
         }
 
         AddVideoStream(width, height, fps, quality);
-        Check(GetFn<Fn0>(_writer, WriterBegin)(_writer), "запуск записи");
+        Check(GetFn<Fn0>(_writer, WriterBegin)(_writer), Loc.T("запуск записи", "starting recording"));
     }
 
     private void AddVideoStream(int width, int height, int fps, int quality)
@@ -198,7 +198,7 @@ internal sealed class MfVideoWriter : IDisposable
         long bitrate = (long)(width * (double)height * fps * bitsPerPixel);
         bitrate = Compat.Clamp(bitrate, minBitrate, 60_000_000L);
 
-        Check(MFCreateMediaType(out IntPtr outType), "создание типа видео");
+        Check(MFCreateMediaType(out IntPtr outType), Loc.T("создание типа видео", "creating video type"));
         try
         {
             SetGuid(outType, MF_MT_MAJOR_TYPE, MFMediaType_Video);
@@ -209,14 +209,14 @@ internal sealed class MfVideoWriter : IDisposable
             SetU64(outType, MF_MT_FRAME_SIZE, ((ulong)width << 32) | (uint)height);
             SetU64(outType, MF_MT_FRAME_RATE, ((ulong)fps << 32) | 1);
             SetU64(outType, MF_MT_PIXEL_ASPECT_RATIO, ((ulong)1 << 32) | 1);
-            Check(GetFn<FnAddStream>(_writer, WriterAddStream)(_writer, outType, out _videoStream), "настройка H.264");
+            Check(GetFn<FnAddStream>(_writer, WriterAddStream)(_writer, outType, out _videoStream), Loc.T("настройка H.264", "configuring H.264"));
         }
         finally
         {
             Release(outType);
         }
 
-        Check(MFCreateMediaType(out IntPtr inType), "создание типа кадров");
+        Check(MFCreateMediaType(out IntPtr inType), Loc.T("создание типа кадров", "creating frame type"));
         try
         {
             SetGuid(inType, MF_MT_MAJOR_TYPE, MFMediaType_Video);
@@ -227,7 +227,7 @@ internal sealed class MfVideoWriter : IDisposable
             SetU64(inType, MF_MT_FRAME_SIZE, ((ulong)width << 32) | (uint)height);
             SetU64(inType, MF_MT_FRAME_RATE, ((ulong)fps << 32) | 1);
             SetU64(inType, MF_MT_PIXEL_ASPECT_RATIO, ((ulong)1 << 32) | 1);
-            Check(GetFn<FnSetInput>(_writer, WriterSetInput)(_writer, _videoStream, inType, IntPtr.Zero), "настройка входа видео");
+            Check(GetFn<FnSetInput>(_writer, WriterSetInput)(_writer, _videoStream, inType, IntPtr.Zero), Loc.T("настройка входа видео", "configuring video input"));
         }
         finally
         {
@@ -300,7 +300,7 @@ internal sealed class MfVideoWriter : IDisposable
 
     private void AddAudioStream()
     {
-        Check(MFCreateMediaType(out IntPtr outType), "создание типа звука");
+        Check(MFCreateMediaType(out IntPtr outType), Loc.T("создание типа звука", "creating audio type"));
         try
         {
             SetGuid(outType, MF_MT_MAJOR_TYPE, MFMediaType_Audio);
@@ -312,14 +312,14 @@ internal sealed class MfVideoWriter : IDisposable
             SetU32(outType, MF_MT_AUDIO_BLOCK_ALIGNMENT, 4);
             SetU32(outType, MF_MT_AAC_PAYLOAD_TYPE, 0);
             SetU32(outType, MF_MT_AAC_AUDIO_PROFILE_LEVEL_INDICATION, 0x29);
-            Check(GetFn<FnAddStream>(_writer, WriterAddStream)(_writer, outType, out _audioStream), "настройка AAC");
+            Check(GetFn<FnAddStream>(_writer, WriterAddStream)(_writer, outType, out _audioStream), Loc.T("настройка AAC", "configuring AAC"));
         }
         finally
         {
             Release(outType);
         }
 
-        Check(MFCreateMediaType(out IntPtr inType), "создание типа звука на входе");
+        Check(MFCreateMediaType(out IntPtr inType), Loc.T("создание типа звука на входе", "creating audio input type"));
         try
         {
             SetGuid(inType, MF_MT_MAJOR_TYPE, MFMediaType_Audio);
@@ -329,7 +329,7 @@ internal sealed class MfVideoWriter : IDisposable
             SetU32(inType, MF_MT_AUDIO_BITS_PER_SAMPLE, 16);
             SetU32(inType, MF_MT_AUDIO_BLOCK_ALIGNMENT, 4);
             SetU32(inType, MF_MT_AUDIO_AVG_BYTES_PER_SECOND, 176400);
-            Check(GetFn<FnSetInput>(_writer, WriterSetInput)(_writer, _audioStream, inType, IntPtr.Zero), "настройка входа звука");
+            Check(GetFn<FnSetInput>(_writer, WriterSetInput)(_writer, _audioStream, inType, IntPtr.Zero), Loc.T("настройка входа звука", "configuring audio input"));
         }
         finally
         {
@@ -342,10 +342,10 @@ internal sealed class MfVideoWriter : IDisposable
         IntPtr writer = _writer;
         if (writer == IntPtr.Zero || _closed)
         {
-            throw new InvalidOperationException("Запись видео не запущена.");
+            throw new InvalidOperationException(Loc.T("Запись видео не запущена.", "Recording is not started."));
         }
 
-        WriteSample(writer, _videoStream, pixels, pixels.Length, timestamp, duration, "кадр");
+        WriteSample(writer, _videoStream, pixels, pixels.Length, timestamp, duration, Loc.T("кадр", "frame"));
     }
 
     public void WriteAudio(byte[] data, int count, long timestamp, long duration)
@@ -356,33 +356,33 @@ internal sealed class MfVideoWriter : IDisposable
             return;
         }
 
-        WriteSample(writer, _audioStream, data, count, timestamp, duration, "звук");
+        WriteSample(writer, _audioStream, data, count, timestamp, duration, Loc.T("звук", "audio"));
     }
 
     private static void WriteSample(IntPtr writer, int stream, byte[] data, int count, long timestamp, long duration, string what)
     {
-        Check(MFCreateMemoryBuffer((uint)count, out IntPtr buffer), "буфер " + what);
+        Check(MFCreateMemoryBuffer((uint)count, out IntPtr buffer), Loc.T("буфер ", "buffer ") + what);
         try
         {
-            Check(GetFn<FnLock>(buffer, BufferLock)(buffer, out IntPtr ptr, out _, out _), "захват буфера " + what);
+            Check(GetFn<FnLock>(buffer, BufferLock)(buffer, out IntPtr ptr, out _, out _), Loc.T("захват буфера ", "buffer lock ") + what);
             try
             {
                 Marshal.Copy(data, 0, ptr, count);
             }
             finally
             {
-                Check(GetFn<Fn0>(buffer, BufferUnlock)(buffer), "захват буфера " + what);
+                Check(GetFn<Fn0>(buffer, BufferUnlock)(buffer), Loc.T("захват буфера ", "buffer lock ") + what);
             }
 
-            Check(GetFn<FnUInt>(buffer, BufferSetLength)(buffer, (uint)count), "размер буфера " + what);
+            Check(GetFn<FnUInt>(buffer, BufferSetLength)(buffer, (uint)count), Loc.T("размер буфера ", "buffer size ") + what);
 
-            Check(MFCreateSample(out IntPtr sample), "создание сэмпла " + what);
+            Check(MFCreateSample(out IntPtr sample), Loc.T("создание сэмпла ", "creating sample ") + what);
             try
             {
-                Check(GetFn<FnPtr>(sample, SampleAddBuffer)(sample, buffer), "добавление буфера " + what);
-                Check(GetFn<FnLong>(sample, SampleSetTime)(sample, timestamp), "время " + what);
-                Check(GetFn<FnLong>(sample, SampleSetDuration)(sample, duration), "длительность " + what);
-                Check(GetFn<FnWriteSample>(writer, WriterWriteSample)(writer, stream, sample), "запись " + what);
+                Check(GetFn<FnPtr>(sample, SampleAddBuffer)(sample, buffer), Loc.T("добавление буфера ", "adding buffer ") + what);
+                Check(GetFn<FnLong>(sample, SampleSetTime)(sample, timestamp), Loc.T("время ", "timestamp ") + what);
+                Check(GetFn<FnLong>(sample, SampleSetDuration)(sample, duration), Loc.T("длительность ", "duration ") + what);
+                Check(GetFn<FnWriteSample>(writer, WriterWriteSample)(writer, stream, sample), Loc.T("запись ", "writing ") + what);
             }
             finally
             {
@@ -408,7 +408,7 @@ internal sealed class MfVideoWriter : IDisposable
         {
             if (_writer != IntPtr.Zero)
             {
-                Check(GetFn<Fn0>(_writer, WriterFinalize)(_writer), "завершение файла");
+                Check(GetFn<Fn0>(_writer, WriterFinalize)(_writer), Loc.T("завершение файла", "finalizing file"));
             }
         }
         finally
@@ -459,20 +459,20 @@ internal sealed class MfVideoWriter : IDisposable
     private static void SetU32(IntPtr obj, Guid key, uint value)
     {
         Guid k = key;
-        Check(GetFn<FnSetU32>(obj, IAttrsSetUint32)(obj, ref k, value), "свойство типа");
+        Check(GetFn<FnSetU32>(obj, IAttrsSetUint32)(obj, ref k, value), Loc.T("свойство типа", "type attribute"));
     }
 
     private static void SetU64(IntPtr obj, Guid key, ulong value)
     {
         Guid k = key;
-        Check(GetFn<FnSetU64>(obj, IAttrsSetUint64)(obj, ref k, value), "свойство типа");
+        Check(GetFn<FnSetU64>(obj, IAttrsSetUint64)(obj, ref k, value), Loc.T("свойство типа", "type attribute"));
     }
 
     private static void SetGuid(IntPtr obj, Guid key, Guid value)
     {
         Guid k = key;
         Guid v = value;
-        Check(GetFn<FnSetGuid>(obj, IAttrsSetGuid)(obj, ref k, ref v), "свойство типа");
+        Check(GetFn<FnSetGuid>(obj, IAttrsSetGuid)(obj, ref k, ref v), Loc.T("свойство типа", "type attribute"));
     }
 
     private static void Release(IntPtr com)
@@ -493,7 +493,7 @@ internal sealed class MfVideoWriter : IDisposable
     {
         if (hr < 0)
         {
-            throw new InvalidOperationException("Ошибка записи видео (" + what + "), код 0x" + hr.ToString("X8") + ".");
+            throw new InvalidOperationException(Loc.T("Ошибка записи видео (", "Video recording error (") + what + Loc.T("), код 0x", "), code 0x") + hr.ToString("X8") + ".");
         }
     }
 

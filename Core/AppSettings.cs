@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.IO;
 
@@ -6,8 +6,8 @@ namespace Skrinshoter.Core;
 
 public sealed class AppSettings
 {
-    public string ScreenshotFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Скриншоты");
-    public string VideoFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Скриншоты");
+    public string ScreenshotFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), Loc.T("Скриншоты", "Screenshots"));
+    public string VideoFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), Loc.T("Скриншоты", "Screenshots"));
     public string HotkeyRegion { get; set; } = "Alt+Shift+1";
     public string HotkeyActiveWindow { get; set; } = "Alt+Shift+4";
     public string HotkeyFullScreen { get; set; } = "Alt+Shift+2";
@@ -25,6 +25,8 @@ public sealed class AppSettings
     /// <summary>Показывать ли окно проверки звука перед началом записи видео.</summary>
     public bool AudioCheckBeforeRecord { get; set; } = true;
     public string MicrophoneDevice { get; set; } = "";
+    /// <summary>Язык интерфейса: 0 — как в Windows, 1 — русский, 2 — English.</summary>
+    public int Language { get; set; } = 0;
     public int VideoFps { get; set; } = 30;
     /// <summary>Ограничение длительности записи видео в минутах; 0 — без ограничения.</summary>
     public int VideoMaxMinutes { get; set; } = 0;
@@ -74,6 +76,7 @@ public static class SettingsStore
                         RecordSystemAudio = MiniJson.GetBool(map, "RecordSystemAudio", true),
                         AudioCheckBeforeRecord = MiniJson.GetBool(map, "AudioCheckBeforeRecord", true),
                         MicrophoneDevice = MiniJson.GetString(map, "MicrophoneDevice", "") ?? "",
+                        Language = MiniJson.GetInt(map, "Language", 0),
                         VideoFps = MiniJson.GetInt(map, "VideoFps", 30),
                         VideoMaxMinutes = MiniJson.GetInt(map, "VideoMaxMinutes", 0),
                         VideoQuality = MiniJson.GetInt(map, "VideoQuality", 1),
@@ -120,6 +123,7 @@ public static class SettingsStore
                 new("RecordSystemAudio", settings.RecordSystemAudio),
                 new("AudioCheckBeforeRecord", settings.AudioCheckBeforeRecord),
                 new("MicrophoneDevice", settings.MicrophoneDevice),
+                new("Language", settings.Language),
                 new("VideoFps", settings.VideoFps),
                 new("VideoMaxMinutes", settings.VideoMaxMinutes),
                 new("VideoQuality", settings.VideoQuality),
@@ -137,12 +141,12 @@ public static class SettingsStore
     {
         if (string.IsNullOrWhiteSpace(s.ScreenshotFolder))
         {
-            s.ScreenshotFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Скриншоты");
+            s.ScreenshotFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), Loc.T("Скриншоты", "Screenshots"));
         }
 
         if (string.IsNullOrWhiteSpace(s.VideoFolder))
         {
-            s.VideoFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Скриншоты");
+            s.VideoFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), Loc.T("Скриншоты", "Screenshots"));
         }
 
         if (s.InkThickness < 1) s.InkThickness = 1;
@@ -153,6 +157,8 @@ public static class SettingsStore
         if (s.VideoQuality > 2) s.VideoQuality = 2;
         if (s.VideoMaxMinutes < 0) s.VideoMaxMinutes = 0;
         if (s.VideoMaxMinutes > 1440) s.VideoMaxMinutes = 1440;
+        if (s.Language < 0) s.Language = 0;
+        if (s.Language > 2) s.Language = 2;
         s.MicrophoneDevice ??= "";
         s.HotkeyRegion ??= "";
         s.HotkeyActiveWindow ??= "";

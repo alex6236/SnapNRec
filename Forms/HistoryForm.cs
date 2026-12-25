@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -20,7 +20,7 @@ public sealed class HistoryForm : Form
     public HistoryForm(AppSettings settings)
     {
         _settings = settings;
-        Text = "История снимков и записей";
+        Text = Loc.T("История снимков и записей", "Screenshots and recordings history");
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(940, 620);
         MinimumSize = new Size(560, 400);
@@ -36,9 +36,9 @@ public sealed class HistoryForm : Form
             BackColor = Color.FromArgb(44, 44, 44),
             Padding = new Padding(10, 9, 0, 0)
         };
-        toolbar.Controls.Add(MakeButton("Обновить", (_, _) => Reload()));
-        toolbar.Controls.Add(MakeButton("Папка скриншотов", (_, _) => Storage.RevealInExplorer(_settings.ScreenshotFolder)));
-        toolbar.Controls.Add(MakeButton("Папка видео", (_, _) => Storage.RevealInExplorer(_settings.VideoFolder)));
+        toolbar.Controls.Add(MakeButton(Loc.T("Обновить", "Refresh"), (_, _) => Reload()));
+        toolbar.Controls.Add(MakeButton(Loc.T("Папка скриншотов", "Screenshots folder"), (_, _) => Storage.RevealInExplorer(_settings.ScreenshotFolder)));
+        toolbar.Controls.Add(MakeButton(Loc.T("Папка видео", "Videos folder"), (_, _) => Storage.RevealInExplorer(_settings.VideoFolder)));
 
         _thumbs.ImageSize = new Size(160, 100);
         _thumbs.ColorDepth = ColorDepth.Depth32Bit;
@@ -76,7 +76,7 @@ public sealed class HistoryForm : Form
             }
         };
 
-        _empty.Text = "Пока ничего не сохранено. Сделайте скриншот или запишите видео — файлы появятся здесь.";
+        _empty.Text = Loc.T("Пока ничего не сохранено. Сделайте скриншот или запишите видео — файлы появятся здесь.", "Nothing saved yet. Take a screenshot or record a video — files will appear here.");
         _empty.Dock = DockStyle.Fill;
         _empty.TextAlign = ContentAlignment.MiddleCenter;
         _empty.ForeColor = Color.FromArgb(150, 150, 150);
@@ -146,7 +146,7 @@ public sealed class HistoryForm : Form
                 ImageIndex = _thumbs.Images.Count - 1,
                 Tag = file.FullName,
                 ToolTipText = file.FullName + "\n" + file.LastWriteTime.ToString("dd.MM.yyyy HH:mm") + "\n" +
-                              (file.Length / 1024.0 / 1024.0).ToString("0.0") + " МБ"
+                              (file.Length / 1024.0 / 1024.0).ToString("0.0") + Loc.T(" МБ", " MB")
             };
             _list.Items.Add(item);
         }
@@ -218,7 +218,7 @@ public sealed class HistoryForm : Form
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, ex.Message, "Не удалось открыть файл", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(this, ex.Message, Loc.T("Не удалось открыть файл", "Could not open the file"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
         }
     }
@@ -226,13 +226,13 @@ public sealed class HistoryForm : Form
     private void ShowContextMenu(ListViewItem item, Point location)
     {
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Открыть", null, (_, _) => OpenSelected());
+        menu.Items.Add(Loc.T("Открыть", "Open"), null, (_, _) => OpenSelected());
         if (item.Tag is string path && Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg")
         {
-            menu.Items.Add("Копировать изображение", null, (_, _) => CopyImage(path));
+            menu.Items.Add(Loc.T("Копировать изображение", "Copy image"), null, (_, _) => CopyImage(path));
         }
 
-        menu.Items.Add("Показать в папке", null, (_, _) =>
+        menu.Items.Add(Loc.T("Показать в папке", "Show in folder"), null, (_, _) =>
         {
             if (item.Tag is string p)
             {
@@ -240,7 +240,7 @@ public sealed class HistoryForm : Form
             }
         });
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Удалить", null, (_, _) => DeleteSelected());
+        menu.Items.Add(Loc.T("Удалить", "Delete"), null, (_, _) => DeleteSelected());
         menu.Show(_list, location);
     }
 
@@ -251,12 +251,12 @@ public sealed class HistoryForm : Form
             using Image image = Image.FromFile(path);
             using var bitmap = new Bitmap(image);
             Clipboard.SetImage(bitmap);
-            MessageBox.Show(this, "Изображение скопировано в буфер обмена.", "Готово",
+            MessageBox.Show(this, Loc.T("Изображение скопировано в буфер обмена.", "Image copied to the clipboard."), Loc.T("Готово", "Done"),
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Не удалось скопировать", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, ex.Message, Loc.T("Не удалось скопировать", "Could not copy"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
     }
 
@@ -268,7 +268,7 @@ public sealed class HistoryForm : Form
             return;
         }
 
-        DialogResult confirm = MessageBox.Show(this, "Удалить файл?\n" + Path.GetFileName(path), "Удаление",
+        DialogResult confirm = MessageBox.Show(this, Loc.T("Удалить файл?\n", "Delete file?\n") + Path.GetFileName(path), Loc.T("Удаление", "Deletion"),
             MessageBoxButtons.YesNo, MessageBoxIcon.Question);
         if (confirm != DialogResult.Yes)
         {
@@ -282,7 +282,7 @@ public sealed class HistoryForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, ex.Message, "Не удалось удалить файл", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, ex.Message, Loc.T("Не удалось удалить файл", "Could not delete the file"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         Reload();

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
@@ -39,9 +39,10 @@ public sealed class SettingsForm : Form
     private readonly NumericUpDown _fps = new();
     private readonly NumericUpDown _maxMinutes = new();
     private readonly ComboBox _qualityCombo = new();
+    private readonly ComboBox _languageCombo = new();
     private readonly ComboBox _micCombo = new();
-    private readonly FluentButton _micRefresh = new() { Text = "Обновить", Width = 96 };
-    private readonly FluentButton _micTest = new() { Text = "Проверить", Width = 96 };
+    private readonly FluentButton _micRefresh = new() { Text = Loc.T("Обновить", "Refresh"), Width = 96 };
+    private readonly FluentButton _micTest = new() { Text = Loc.T("Проверить", "Test"), Width = 96 };
     private readonly Label _micStatus = new() { Text = "", AutoSize = true, ForeColor = MutedColor };
 
     private readonly List<NavItem> _navItems = new();
@@ -57,7 +58,7 @@ public sealed class SettingsForm : Form
     {
         Result = settings.Clone();
 
-        Text = "Настройки";
+        Text = Loc.T("Настройки", "Settings");
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(960, 660);
         MinimumSize = new Size(820, 580);
@@ -99,7 +100,7 @@ public sealed class SettingsForm : Form
 
         var title = new Label
         {
-            Text = "Настройки",
+            Text = Loc.T("Настройки", "Settings"),
             Font = new Font("Segoe UI Semibold", 13f),
             ForeColor = TextColor,
             Height = 58,
@@ -111,7 +112,7 @@ public sealed class SettingsForm : Form
 
         stack.Controls.Add(title);
 
-        string[] names = { "Общее", "Скриншоты", "Видео", "Горячие клавиши" };
+        string[] names = { Loc.T("Общее", "General"), Loc.T("Скриншоты", "Screenshots"), Loc.T("Видео", "Video"), Loc.T("Горячие клавиши", "Hotkeys") };
         for (int i = 0; i < names.Length; i++)
         {
             int index = i;
@@ -154,10 +155,10 @@ public sealed class SettingsForm : Form
             Padding = new Padding(0, 14, 20, 14)
         };
 
-        var save = new FluentButton { Text = "Сохранить", Width = 130, Accent = true, Dock = DockStyle.Right, Margin = new Padding(8, 0, 0, 0) };
+        var save = new FluentButton { Text = Loc.T("Сохранить", "Save"), Width = 130, Accent = true, Dock = DockStyle.Right, Margin = new Padding(8, 0, 0, 0) };
         save.Click += (_, _) => SaveAndClose();
 
-        var cancel = new FluentButton { Text = "Отмена", Width = 110, Dock = DockStyle.Right };
+        var cancel = new FluentButton { Text = Loc.T("Отмена", "Cancel"), Width = 110, Dock = DockStyle.Right };
         cancel.Click += (_, _) =>
         {
             DialogResult = DialogResult.Cancel;
@@ -260,7 +261,7 @@ public sealed class SettingsForm : Form
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
         field.Dock = DockStyle.Fill;
 
-        var browse = new FluentButton { Text = "Обзор…", Dock = DockStyle.Fill, Margin = new Padding(6, 0, 0, 0), Height = 32 };
+        var browse = new FluentButton { Text = Loc.T("Обзор…", "Browse…"), Dock = DockStyle.Fill, Margin = new Padding(6, 0, 0, 0), Height = 32 };
         browse.Click += (_, _) =>
         {
             using var dialog = new FolderBrowserDialog { SelectedPath = field.Value };
@@ -280,15 +281,29 @@ public sealed class SettingsForm : Form
         Panel page = CreatePage();
         var table = CreateTable();
 
-        AddHeader(table, "Папки");
-        AddRow(table, "Скриншоты", MakeFolderRow(_shotFolder));
-        AddRow(table, "Видео", MakeFolderRow(_videoFolder));
+        AddHeader(table, Loc.T("Папки", "Folders"));
+        AddRow(table, Loc.T("Скриншоты", "Screenshots"), MakeFolderRow(_shotFolder));
+        AddRow(table, Loc.T("Видео", "Video"), MakeFolderRow(_videoFolder));
 
-        AddHeader(table, "Сохранение");
-        AddToggleRow(table, "Спрашивать папку при сохранении", "Каждый раз открывается окно выбора места", _askLocation);
-        AddToggleRow(table, "Копировать скриншот в буфер обмена", "", _copy);
-        AddToggleRow(table, "Звуковой сигнал при снимке", "", _sound);
-        AddToggleRow(table, "Запускать при входе в Windows", "", _autoStart);
+        AddHeader(table, Loc.T("Сохранение", "Saving"));
+        AddToggleRow(table, Loc.T("Спрашивать папку при сохранении", "Ask for folder when saving"), Loc.T("Каждый раз открывается окно выбора места", "A file dialog opens every time"), _askLocation);
+        AddToggleRow(table, Loc.T("Копировать скриншот в буфер обмена", "Copy screenshot to the clipboard"), "", _copy);
+        AddToggleRow(table, Loc.T("Звуковой сигнал при снимке", "Sound on screenshot"), "", _sound);
+        AddToggleRow(table, Loc.T("Запускать при входе в Windows", "Run at Windows startup"), "", _autoStart);
+
+        _languageCombo.Width = 220;
+        _languageCombo.DropDownStyle = ComboBoxStyle.DropDownList;
+        _languageCombo.FlatStyle = FlatStyle.Flat;
+        _languageCombo.BackColor = Color.FromArgb(43, 43, 43);
+        _languageCombo.ForeColor = TextColor;
+        _languageCombo.Items.AddRange(new object[]
+        {
+            Loc.T("Как в Windows", "Same as Windows"),
+            "Русский",
+            "English"
+        });
+        AddHeader(table, Loc.T("Интерфейс", "Interface"));
+        AddRow(table, Loc.T("Язык интерфейса", "Interface language"), _languageCombo);
 
         page.Controls.Add(table);
         return page;
@@ -299,11 +314,11 @@ public sealed class SettingsForm : Form
         Panel page = CreatePage();
         var table = CreateTable();
 
-        AddHeader(table, "Скриншоты");
-        AddToggleRow(table, "Показывать панель инструментов", "Панель появляется рядом с выделенной областью", _toolbar);
-        AddToggleRow(table, "Показывать курсор на скриншоте", "Курсор попадёт в снимок там, где он находится", _shotCursor);
-        AddToggleRow(table, "Вызов двумя кнопками мыши", "Нажать левую и правую одновременно", _mouseChord);
-        AddHint(table, "Толщина линии, цвет и панель запоминаются между снимками.");
+        AddHeader(table, Loc.T("Скриншоты", "Screenshots"));
+        AddToggleRow(table, Loc.T("Показывать панель инструментов", "Show toolbar"), Loc.T("Панель появляется рядом с выделенной областью", "The toolbar appears next to the selected area"), _toolbar);
+        AddToggleRow(table, Loc.T("Показывать курсор на скриншоте", "Show cursor in screenshots"), Loc.T("Курсор попадёт в снимок там, где он находится", "The cursor is drawn where it is"), _shotCursor);
+        AddToggleRow(table, Loc.T("Вызов двумя кнопками мыши", "Trigger with two mouse buttons"), Loc.T("Нажать левую и правую одновременно", "Press left and right buttons together"), _mouseChord);
+        AddHint(table, Loc.T("Толщина линии, цвет и панель запоминаются между снимками.", "Line width, color and toolbar are remembered between screenshots."));
 
         page.Controls.Add(table);
         return page;
@@ -335,9 +350,9 @@ public sealed class SettingsForm : Form
         _qualityCombo.ForeColor = TextColor;
         _qualityCombo.Items.AddRange(new object[]
         {
-            "Экономное — файл меньше",
-            "Обычное",
-            "Высокое — чёткий текст"
+            Loc.T("Экономное — файл меньше", "Economy — smaller file"),
+            Loc.T("Обычное", "Normal"),
+            Loc.T("Высокое — чёткий текст", "High — crisp text")
         });
 
         _micCombo.Width = 300;
@@ -371,18 +386,18 @@ public sealed class SettingsForm : Form
         micRow.Controls.Add(_micRefresh, 1, 0);
         micRow.Controls.Add(_micTest, 2, 0);
 
-        AddHeader(table, "Видео");
-        AddToggleRow(table, "Звук компьютера", "То, что играет в колонках или наушниках", _systemSound);
-        AddToggleRow(table, "Показывать курсор", "", _cursor);
-        AddRow(table, "Кадров в секунду", _fps);
-        AddRow(table, "Качество видео", _qualityCombo);
-        AddRow(table, "Ограничение записи, мин", _maxMinutes);
-        AddHint(table, "0 — без ограничения. Когда время выйдет, запись остановится сама.");
-        AddToggleRow(table, "Проверка звука перед записью", "Показывать окно с полосками уровня звука в правом нижнем углу перед началом записи", _audioCheck);
+        AddHeader(table, Loc.T("Видео", "Video"));
+        AddToggleRow(table, Loc.T("Звук компьютера", "Computer sound"), Loc.T("То, что играет в колонках или наушниках", "What plays in the speakers or headphones"), _systemSound);
+        AddToggleRow(table, Loc.T("Показывать курсор", "Show cursor"), "", _cursor);
+        AddRow(table, Loc.T("Кадров в секунду", "Frames per second"), _fps);
+        AddRow(table, Loc.T("Качество видео", "Video quality"), _qualityCombo);
+        AddRow(table, Loc.T("Ограничение записи, мин", "Recording limit, min"), _maxMinutes);
+        AddHint(table, Loc.T("0 — без ограничения. Когда время выйдет, запись остановится сама.", "0 — no limit. When time is up, recording stops automatically."));
+        AddToggleRow(table, Loc.T("Проверка звука перед записью", "Sound check before recording"), Loc.T("Показывать окно с полосками уровня звука в правом нижнем углу перед началом записи", "Show the level meter window in the bottom-right corner before recording"), _audioCheck);
 
-        AddHeader(table, "Микрофон");
-        AddToggleRow(table, "Записывать микрофон", "", _mic);
-        AddRow(table, "Устройство", micRow);
+        AddHeader(table, Loc.T("Микрофон", "Microphone"));
+        AddToggleRow(table, Loc.T("Записывать микрофон", "Record microphone"), "", _mic);
+        AddRow(table, Loc.T("Устройство", "Device"), micRow);
         AddRow(table, "", _micStatus);
 
         page.Controls.Add(table);
@@ -394,12 +409,12 @@ public sealed class SettingsForm : Form
         Panel page = CreatePage();
         var table = CreateTable();
 
-        AddHeader(table, "Горячие клавиши");
-        AddRow(table, "Снимок области", _hotkeyRegion);
-        AddRow(table, "Снимок активного окна", _hotkeyActive);
-        AddRow(table, "Снимок всего экрана", _hotkeyFull);
-        AddRow(table, "Запись видео", _hotkeyVideo);
-        AddHint(table, "Щёлкните по полю и нажмите нужное сочетание клавиш. Backspace — очистить (выключить), Esc — отмена. Если сочетание занято другой программой, приложение подберёт свободное.");
+        AddHeader(table, Loc.T("Горячие клавиши", "Hotkeys"));
+        AddRow(table, Loc.T("Снимок области", "Area screenshot"), _hotkeyRegion);
+        AddRow(table, Loc.T("Снимок активного окна", "Active window screenshot"), _hotkeyActive);
+        AddRow(table, Loc.T("Снимок всего экрана", "Full screen screenshot"), _hotkeyFull);
+        AddRow(table, Loc.T("Запись видео", "Video recording"), _hotkeyVideo);
+        AddHint(table, Loc.T("Щёлкните по полю и нажмите нужное сочетание клавиш. Backspace — очистить (выключить), Esc — отмена. Если сочетание занято другой программой, приложение подберёт свободное.", "Click the field and press the hotkey. Backspace — clear (disable), Esc — cancel. If the hotkey is taken by another program, a free one will be chosen."));
 
         page.Controls.Add(table);
         return page;
@@ -446,6 +461,7 @@ public sealed class SettingsForm : Form
         _fps.Value = Math.Min(60, Math.Max(5, Result.VideoFps));
         _maxMinutes.Value = Math.Min(1440, Math.Max(0, Result.VideoMaxMinutes));
         _qualityCombo.SelectedIndex = Math.Min(2, Math.Max(0, Result.VideoQuality));
+        _languageCombo.SelectedIndex = Math.Min(2, Math.Max(0, Result.Language));
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -469,7 +485,7 @@ public sealed class SettingsForm : Form
 
     private async Task LoadMicrophonesAsync()
     {
-        _micStatus.Text = "Ищу микрофоны…";
+        _micStatus.Text = Loc.T("Ищу микрофоны…", "Looking for microphones…");
         _micCombo.Enabled = false;
 
         List<string> devices = await Task.Run(() => VideoRecorder.ListMicrophones());
@@ -484,11 +500,11 @@ public sealed class SettingsForm : Form
 
         if (devices.Count == 0)
         {
-            _micStatus.Text = "Микрофоны не найдены";
+            _micStatus.Text = Loc.T("Микрофоны не найдены", "No microphones found");
             return;
         }
 
-        _micStatus.Text = "Найдено устройств: " + devices.Count;
+        _micStatus.Text = Loc.T("Найдено устройств: ", "Devices found: ") + devices.Count;
         int index = devices.IndexOf(Result.MicrophoneDevice);
         _micCombo.SelectedIndex = index >= 0 ? index : 0;
     }
@@ -497,7 +513,7 @@ public sealed class SettingsForm : Form
     {
         string device = _micCombo.SelectedItem?.ToString() ?? "";
         _micTest.Enabled = false;
-        _micStatus.Text = "Говорите что-нибудь 3 секунды…";
+        _micStatus.Text = Loc.T("Говорите что-нибудь 3 секунды…", "Say something for 3 seconds…");
 
         double level = await Task.Run(() => VideoRecorder.MeasureMicrophone(device, 3000));
 
@@ -505,19 +521,19 @@ public sealed class SettingsForm : Form
 
         if (double.IsNaN(level))
         {
-            _micStatus.Text = "Микрофон недоступен";
-            MessageBox.Show(this, "Не удалось открыть микрофон. Проверьте, что он подключён и разрешён в Windows.",
-                "Проверка микрофона", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            _micStatus.Text = Loc.T("Микрофон недоступен", "Microphone unavailable");
+            MessageBox.Show(this, Loc.T("Не удалось открыть микрофон. Проверьте, что он подключён и разрешён в Windows.", "Could not open the microphone. Check that it is connected and allowed in Windows."),
+                Loc.T("Проверка микрофона", "Microphone test"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 
-        _micStatus.Text = "Уровень: " + level.ToString("0") + " дБ";
+        _micStatus.Text = Loc.T("Уровень: ", "Level: ") + level.ToString("0") + Loc.T(" дБ", " dB");
         bool ok = level > -45;
         MessageBox.Show(this,
-            "Уровень сигнала: " + level.ToString("0") + " дБ.\n\n" +
-            (ok ? "Микрофон слышит звук — запись должна работать."
-                : "Сигнал очень тихий или отсутствует. Проверьте, включён ли микрофон и не на нуле ли его громкость в Windows."),
-            "Проверка микрофона", MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+            Loc.T("Уровень сигнала: ", "Signal level: ") + level.ToString("0") + Loc.T(" дБ.\n\n", " dB.\n\n") +
+            (ok ? Loc.T("Микрофон слышит звук — запись должна работать.", "The microphone hears sound — recording should work.")
+                : Loc.T("Сигнал очень тихий или отсутствует. Проверьте, включён ли микрофон и не на нуле ли его громкость в Windows.", "Signal is very quiet or absent. Check that the microphone is on and its volume in Windows is not zero.")),
+            Loc.T("Проверка микрофона", "Microphone test"), MessageBoxButtons.OK, ok ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
     }
 
     private void SaveAndClose()
@@ -530,8 +546,8 @@ public sealed class SettingsForm : Form
 
         if (allKeys.Any(key => !string.IsNullOrEmpty(key) && !HotkeyParser.TryParse(key, out _, out _)))
         {
-            MessageBox.Show(this, "Одно из сочетаний клавиш записано неверно.\nПример: Control+Shift+1, Alt+A, F9.",
-                "Проверьте горячие клавиши", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            MessageBox.Show(this, Loc.T("Одно из сочетаний клавиш записано неверно.\nПример: Control+Shift+1, Alt+A, F9.", "One of the hotkeys is invalid.\nExample: Control+Shift+1, Alt+A, F9."),
+                Loc.T("Проверьте горячие клавиши", "Check hotkeys"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }
 
@@ -541,8 +557,8 @@ public sealed class SettingsForm : Form
             {
                 if (!string.IsNullOrEmpty(allKeys[i]) && !string.IsNullOrEmpty(allKeys[j]) && HotkeyParser.Same(allKeys[i], allKeys[j]))
                 {
-                    MessageBox.Show(this, "Одно и то же сочетание назначено двум действиям. Выберите разные.",
-                        "Проверьте горячие клавиши", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(this, Loc.T("Одно и то же сочетание назначено двум действиям. Выберите разные.", "The same hotkey is assigned to two actions. Choose different ones."),
+                        Loc.T("Проверьте горячие клавиши", "Check hotkeys"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     return;
                 }
             }
@@ -568,6 +584,7 @@ public sealed class SettingsForm : Form
         Result.VideoFps = (int)_fps.Value;
         Result.VideoMaxMinutes = (int)_maxMinutes.Value;
         Result.VideoQuality = _qualityCombo.SelectedIndex < 0 ? 1 : _qualityCombo.SelectedIndex;
+        Result.Language = _languageCombo.SelectedIndex < 0 ? 0 : _languageCombo.SelectedIndex;
 
 
         if (_micCombo.SelectedItem != null)
@@ -582,7 +599,7 @@ public sealed class SettingsForm : Form
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, "Не удалось создать папку:\n" + ex.Message, "Проверьте пути",
+            MessageBox.Show(this, Loc.T("Не удалось создать папку:\n", "Could not create the folder:\n") + ex.Message, Loc.T("Проверьте пути", "Check the paths"),
                 MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return;
         }

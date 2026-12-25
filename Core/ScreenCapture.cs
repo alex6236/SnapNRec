@@ -183,7 +183,7 @@ public static class Storage
         }
         catch
         {
-            folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "Скриншоты");
+            folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), Loc.T("Скриншоты", "Screenshots"));
             Directory.CreateDirectory(folder);
         }
 
@@ -209,7 +209,7 @@ public static class Storage
         }
         catch
         {
-            folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), "Скриншоты");
+            folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), Loc.T("Скриншоты", "Screenshots"));
             Directory.CreateDirectory(folder);
         }
 

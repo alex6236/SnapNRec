@@ -7,6 +7,10 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
+        // Язык интерфейса: сначала по системе, затем по сохранённой настройке.
+        Loc.Apply(0);
+        Loc.Apply(SettingsStore.Load().Language);
+
         // Масштабирование PerMonitorV2 включается манифестом приложения (app.manifest).
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);

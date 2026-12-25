@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Windows.Forms;
+using Skrinshoter.Core;
 
 namespace Skrinshoter.Forms;
 
@@ -43,8 +44,8 @@ public sealed class AudioLevelView : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics;
-        DrawRow(g, 2, "Звук компьютера", _systemLevel, SystemEnabled, SystemAvailable, false);
-        DrawRow(g, 36, "Микрофон", _micLevel, MicrophoneEnabled, MicrophoneAvailable, MicrophoneMuted);
+        DrawRow(g, 2, Loc.T("Звук компьютера", "Computer sound"), _systemLevel, SystemEnabled, SystemAvailable, false);
+        DrawRow(g, 36, Loc.T("Микрофон", "Microphone"), _micLevel, MicrophoneEnabled, MicrophoneAvailable, MicrophoneMuted);
     }
 
     private void DrawRow(Graphics g, int y, string name, float level, bool enabled, bool available, bool muted)
@@ -53,17 +54,17 @@ public sealed class AudioLevelView : Control
         Color statusColor = Color.FromArgb(170, 170, 170);
         if (!enabled)
         {
-            status = "выключен в настройках";
+            status = Loc.T("выключен в настройках", "disabled in settings");
             statusColor = Color.FromArgb(140, 140, 140);
         }
         else if (!available)
         {
-            status = "устройство не найдено";
+            status = Loc.T("устройство не найдено", "device not found");
             statusColor = Color.FromArgb(255, 150, 150);
         }
         else if (muted)
         {
-            status = "выключен — включите микрофон";
+            status = Loc.T("выключен — включите микрофон", "off — turn on the microphone");
             statusColor = Color.FromArgb(255, 180, 90);
         }
 
