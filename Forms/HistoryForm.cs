@@ -21,6 +21,7 @@ public sealed class HistoryForm : Form
     {
         _settings = settings;
         Text = Loc.T("История снимков и записей", "Screenshots and recordings history");
+        Icon = AppIcon.Window;
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(940, 620);
         MinimumSize = new Size(560, 400);

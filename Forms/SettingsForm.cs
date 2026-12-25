@@ -60,6 +60,7 @@ public sealed class SettingsForm : Form
         Result = settings.Clone();
 
         Text = Loc.T("Настройки", "Settings");
+        Icon = AppIcon.Window;
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(960, 660);
         MinimumSize = new Size(820, 580);

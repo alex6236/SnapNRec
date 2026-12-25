@@ -1,7 +1,5 @@
 using System;
 using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Imaging;
 using System.IO;
 using System.Media;
 using System.Windows.Forms;
@@ -42,7 +40,7 @@ private const int HotkeyRegion = 1;
 
         _tray = new NotifyIcon
         {
-            Icon = CreateAppIcon(),
+            Icon = AppIcon.Tray,
             Text = "SnapNRec",
             Visible = true,
             ContextMenuStrip = BuildMenu()
@@ -680,38 +678,6 @@ private void TakeActiveWindowShot()
         {
         }
     }
-
-    private static Icon CreateAppIcon()
-    {
-        using var bitmap = new Bitmap(32, 32, PixelFormat.Format32bppArgb);
-        using (Graphics g = Graphics.FromImage(bitmap))
-        {
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var circle = new SolidBrush(Color.FromArgb(0, 120, 215)))
-            {
-                g.FillEllipse(circle, 0, 0, 31, 31);
-            }
-
-            using var pen = new Pen(Color.White, 2.6f) { DashStyle = DashStyle.Dash };
-            g.DrawRectangle(pen, 8, 9, 16, 14);
-            using var dot = new SolidBrush(Color.FromArgb(255, 90, 90));
-            g.FillEllipse(dot, 13, 13, 6, 6);
-        }
-
-        IntPtr handle = bitmap.GetHicon();
-        try
-        {
-            using Icon temp = Icon.FromHandle(handle);
-            return (Icon)temp.Clone();
-        }
-        finally
-        {
-            DestroyIcon(handle);
-        }
-    }
-
-    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
-    private static extern bool DestroyIcon(IntPtr handle);
 
     private void Cleanup()
     {
