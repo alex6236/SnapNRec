@@ -16,6 +16,8 @@ public sealed class HistoryForm : Form
     private readonly ListView _list = new();
     private readonly ImageList _thumbs = new();
     private readonly Label _empty = new();
+    private readonly Button _tileButton;
+    private readonly Button _listButton;
 
     public HistoryForm(AppSettings settings)
     {
@@ -38,20 +40,32 @@ public sealed class HistoryForm : Form
             Padding = new Padding(10, 9, 0, 0)
         };
         toolbar.Controls.Add(MakeButton(Loc.T("Обновить", "Refresh"), (_, _) => Reload()));
+        Button shareButton = MakeButton(Loc.T("Поделиться", "Share"), null);
+        shareButton.Click += (_, _) => ShareSelected(shareButton);
+        toolbar.Controls.Add(shareButton);
         toolbar.Controls.Add(MakeButton(Loc.T("Папка скриншотов", "Screenshots folder"), (_, _) => Storage.RevealInExplorer(_settings.ScreenshotFolder)));
         toolbar.Controls.Add(MakeButton(Loc.T("Папка видео", "Videos folder"), (_, _) => Storage.RevealInExplorer(_settings.VideoFolder)));
+
+        _tileButton = MakeButton(Loc.T("Плитка", "Tiles"), (_, _) => SetView(0));
+        _listButton = MakeButton(Loc.T("Список", "List"), (_, _) => SetView(1));
+        _tileButton.Margin = new Padding(16, 0, 4, 0);
+        _listButton.Margin = new Padding(0, 0, 4, 0);
+        toolbar.Controls.Add(_tileButton);
+        toolbar.Controls.Add(_listButton);
 
         _thumbs.ImageSize = new Size(160, 100);
         _thumbs.ColorDepth = ColorDepth.Depth32Bit;
 
         _list.Dock = DockStyle.Fill;
-        _list.View = View.LargeIcon;
-        _list.LargeImageList = _thumbs;
         _list.BackColor = Color.FromArgb(32, 32, 32);
         _list.ForeColor = Color.White;
         _list.BorderStyle = BorderStyle.None;
         _list.MultiSelect = false;
+        _list.FullRowSelect = true;
         _list.ShowItemToolTips = true;
+        _list.Columns.Add(Loc.T("Имя", "Name"), 360);
+        _list.Columns.Add(Loc.T("Дата", "Date"), 150);
+        _list.Columns.Add(Loc.T("Размер", "Size"), 110);
         _list.DoubleClick += (_, _) => OpenSelected();
         _list.KeyDown += (_, e) =>
         {
@@ -87,10 +101,40 @@ public sealed class HistoryForm : Form
         Controls.Add(_empty);
         Controls.Add(toolbar);
 
+        ApplyView(Math.Max(0, Math.Min(1, _settings.HistoryView)));
         Reload();
     }
 
-    private Button MakeButton(string caption, EventHandler onClick)
+    private void SetView(int view)
+    {
+        if (_settings.HistoryView == view)
+        {
+            return;
+        }
+
+        _settings.HistoryView = view;
+        ApplyView(view);
+        SettingsStore.Save(_settings);
+    }
+
+    private void ApplyView(int view)
+    {
+        if (view == 1)
+        {
+            _list.LargeImageList = null;
+            _list.View = View.Details;
+        }
+        else
+        {
+            _list.View = View.LargeIcon;
+            _list.LargeImageList = _thumbs;
+        }
+
+        _tileButton.BackColor = view == 0 ? Color.FromArgb(10, 107, 208) : Color.FromArgb(58, 58, 58);
+        _listButton.BackColor = view == 1 ? Color.FromArgb(10, 107, 208) : Color.FromArgb(58, 58, 58);
+    }
+
+    private Button MakeButton(string caption, EventHandler? onClick)
     {
         var button = new Button
         {
@@ -103,7 +147,11 @@ public sealed class HistoryForm : Form
             ForeColor = Color.White
         };
         button.FlatAppearance.BorderColor = Color.FromArgb(85, 85, 85);
-        button.Click += onClick;
+        if (onClick != null)
+        {
+            button.Click += onClick;
+        }
+
         return button;
     }
 
@@ -149,6 +197,8 @@ public sealed class HistoryForm : Form
                 ToolTipText = file.FullName + "\n" + file.LastWriteTime.ToString("dd.MM.yyyy HH:mm") + "\n" +
                               (file.Length / 1024.0 / 1024.0).ToString("0.0") + Loc.T(" МБ", " MB")
             };
+            item.SubItems.Add(file.LastWriteTime.ToString("dd.MM.yyyy HH:mm"));
+            item.SubItems.Add((file.Length / 1024.0 / 1024.0).ToString("0.0") + Loc.T(" МБ", " MB"));
             _list.Items.Add(item);
         }
 
@@ -176,11 +226,23 @@ public sealed class HistoryForm : Form
                 try
                 {
                     using var source = Image.FromFile(file.FullName);
-                    float scale = Math.Min(156f / source.Width, 96f / source.Height);
-                    int w = Math.Max(1, (int)(source.Width * scale));
-                    int h = Math.Max(1, (int)(source.Height * scale));
-                    g.DrawImage(source, new Rectangle((160 - w) / 2, (100 - h) / 2, w, h));
+                    DrawFitted(g, source);
                     return canvas;
+                }
+                catch
+                {
+                }
+            }
+            else if (ext is ".mp4" or ".mov" or ".avi" or ".mkv" or ".webm")
+            {
+                try
+                {
+                    using Bitmap? frame = VideoThumbnails.TryGetFrame(file.FullName, 156, 96);
+                    if (frame != null)
+                    {
+                        DrawFitted(g, frame);
+                        return canvas;
+                    }
                 }
                 catch
                 {
@@ -203,6 +265,14 @@ public sealed class HistoryForm : Form
         return canvas;
     }
 
+    private static void DrawFitted(Graphics g, Image image)
+    {
+        float scale = Math.Min(156f / image.Width, 96f / image.Height);
+        int w = Math.Max(1, (int)(image.Width * scale));
+        int h = Math.Max(1, (int)(image.Height * scale));
+        g.DrawImage(image, new Rectangle((160 - w) / 2, (100 - h) / 2, w, h));
+    }
+
     private string? SelectedPath()
     {
         return _list.SelectedItems.Count > 0 ? _list.SelectedItems[0].Tag as string : null;
@@ -211,15 +281,59 @@ public sealed class HistoryForm : Form
     private void OpenSelected()
     {
         string? path = SelectedPath();
-        if (path != null && File.Exists(path))
+        if (path == null)
         {
-            try
+            return;
+        }
+
+        if (!File.Exists(path))
+        {
+            HistoryStore.Remove(path);
+            Reload();
+            MessageBox.Show(this, Loc.T("Файла больше нет — он убран из истории.", "The file no longer exists — removed from history."),
+                Loc.T("Файл не найден", "File not found"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show(this, ex.Message, Loc.T("Не удалось открыть файл", "Could not open the file"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    protected override void OnActivated(EventArgs e)
+    {
+        base.OnActivated(e);
+        PruneMissing();
+    }
+
+    /// <summary>Убирает из списка и из истории записи об уже удалённых файлах.</summary>
+    private void PruneMissing()
+    {
+        bool changed = false;
+        _list.BeginUpdate();
+        for (int i = _list.Items.Count - 1; i >= 0; i--)
+        {
+            if (_list.Items[i].Tag is string path && !File.Exists(path))
             {
-                Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+                _list.Items.RemoveAt(i);
+                HistoryStore.Remove(path);
+                changed = true;
             }
-            catch (Exception ex)
+        }
+
+        _list.EndUpdate();
+
+        if (changed)
+        {
+            _empty.Visible = _list.Items.Count == 0;
+            if (_empty.Visible)
             {
-                MessageBox.Show(this, ex.Message, Loc.T("Не удалось открыть файл", "Could not open the file"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                _empty.BringToFront();
             }
         }
     }
@@ -233,6 +347,11 @@ public sealed class HistoryForm : Form
             menu.Items.Add(Loc.T("Копировать изображение", "Copy image"), null, (_, _) => CopyImage(path));
         }
 
+        if (item.Tag is string sharePath && File.Exists(sharePath))
+        {
+            menu.Items.Add(ShareService.CreateMenuItem(_settings, sharePath, this));
+        }
+
         menu.Items.Add(Loc.T("Показать в папке", "Show in folder"), null, (_, _) =>
         {
             if (item.Tag is string p)
@@ -243,6 +362,20 @@ public sealed class HistoryForm : Form
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(Loc.T("Удалить", "Delete"), null, (_, _) => DeleteSelected());
         menu.Show(_list, location);
+    }
+
+    private void ShareSelected(Control anchor)
+    {
+        string? path = SelectedPath();
+        if (path == null || !File.Exists(path))
+        {
+            return;
+        }
+
+        // Меню не освобождаем в событии Closed: у WinForms это приводит к
+        // ObjectDisposedException в ToolStripManager при следующем клике мышью.
+        ContextMenuStrip menu = ShareService.CreateMenu(_settings, path, this);
+        menu.Show(anchor, new Point(0, anchor.Height));
     }
 
     private void CopyImage(string path)

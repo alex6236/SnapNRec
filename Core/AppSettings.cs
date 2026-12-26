@@ -34,6 +34,16 @@ public sealed class AppSettings
     /// <summary>Качество видео: 0 — экономное, 1 — обычное, 2 — высокое.</summary>
     public int VideoQuality { get; set; } = 1;
     public int InkThickness { get; set; } = 4;
+    /// <summary>Показывать ли Telegram в кнопке «Поделиться».</summary>
+    public bool ShareTelegram { get; set; } = true;
+    /// <summary>Показывать ли мессенджер MAX в кнопке «Поделиться».</summary>
+    public bool ShareMax { get; set; } = true;
+    /// <summary>Показывать ли ВКонтакте в кнопке «Поделиться».</summary>
+    public bool ShareVk { get; set; } = true;
+    /// <summary>Прятать сети, приложений которых нет на этом компьютере.</summary>
+    public bool ShareOnlyInstalled { get; set; } = false;
+    /// <summary>Вид истории: 0 — плитка с превью, 1 — список с колонками.</summary>
+    public int HistoryView { get; set; } = 0;
 
     public AppSettings Clone()
     {
@@ -82,7 +92,12 @@ public static class SettingsStore
                         VideoFps = MiniJson.GetInt(map, "VideoFps", 30),
                         VideoMaxMinutes = MiniJson.GetInt(map, "VideoMaxMinutes", 0),
                         VideoQuality = MiniJson.GetInt(map, "VideoQuality", 1),
-                        InkThickness = MiniJson.GetInt(map, "InkThickness", 4)
+                        InkThickness = MiniJson.GetInt(map, "InkThickness", 4),
+                        ShareTelegram = MiniJson.GetBool(map, "ShareTelegram", true),
+                        ShareMax = MiniJson.GetBool(map, "ShareMax", true),
+                        ShareVk = MiniJson.GetBool(map, "ShareVk", true),
+                        ShareOnlyInstalled = MiniJson.GetBool(map, "ShareOnlyInstalled", false),
+                        HistoryView = MiniJson.GetInt(map, "HistoryView", 0)
                     };
                     Normalize(loaded);
                     return loaded;
@@ -130,7 +145,12 @@ public static class SettingsStore
                 new("VideoFps", settings.VideoFps),
                 new("VideoMaxMinutes", settings.VideoMaxMinutes),
                 new("VideoQuality", settings.VideoQuality),
-                new("InkThickness", settings.InkThickness)
+                new("InkThickness", settings.InkThickness),
+                new("ShareTelegram", settings.ShareTelegram),
+                new("ShareMax", settings.ShareMax),
+                new("ShareVk", settings.ShareVk),
+                new("ShareOnlyInstalled", settings.ShareOnlyInstalled),
+                new("HistoryView", settings.HistoryView)
             };
             File.WriteAllText(FilePath, MiniJson.SerializeObject(props));
         }
@@ -162,6 +182,8 @@ public static class SettingsStore
         if (s.VideoMaxMinutes > 1440) s.VideoMaxMinutes = 1440;
         if (s.Language < 0) s.Language = 0;
         if (s.Language > 2) s.Language = 2;
+        if (s.HistoryView < 0) s.HistoryView = 0;
+        if (s.HistoryView > 1) s.HistoryView = 1;
         s.MicrophoneDevice ??= "";
         s.HotkeyRegion ??= "";
         s.HotkeyActiveWindow ??= "";

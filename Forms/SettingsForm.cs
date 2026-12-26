@@ -36,6 +36,10 @@ public sealed class SettingsForm : Form
     private readonly ToggleSwitch _cursor = new();
     private readonly ToggleSwitch _mic = new();
     private readonly ToggleSwitch _audioCheck = new();
+    private readonly ToggleSwitch _shareTelegram = new();
+    private readonly ToggleSwitch _shareMax = new();
+    private readonly ToggleSwitch _shareVk = new();
+    private readonly ToggleSwitch _shareOnlyInstalled = new();
 
     private readonly NumericUpDown _fps = new();
     private readonly NumericUpDown _maxMinutes = new();
@@ -114,7 +118,7 @@ public sealed class SettingsForm : Form
 
         stack.Controls.Add(title);
 
-        string[] names = { Loc.T("Общее", "General"), Loc.T("Скриншоты", "Screenshots"), Loc.T("Видео", "Video"), Loc.T("Горячие клавиши", "Hotkeys") };
+        string[] names = { Loc.T("Общее", "General"), Loc.T("Скриншоты", "Screenshots"), Loc.T("Видео", "Video"), Loc.T("Горячие клавиши", "Hotkeys"), Loc.T("Поделиться", "Share") };
         for (int i = 0; i < names.Length; i++)
         {
             int index = i;
@@ -138,6 +142,7 @@ public sealed class SettingsForm : Form
         _pages.Add(BuildScreenshotPage());
         _pages.Add(BuildVideoPage());
         _pages.Add(BuildHotkeyPage());
+        _pages.Add(BuildSharePage());
 
         foreach (Panel page in _pages)
         {
@@ -423,6 +428,27 @@ public sealed class SettingsForm : Form
         return page;
     }
 
+    private Panel BuildSharePage()
+    {
+        Panel page = CreatePage();
+        var table = CreateTable();
+
+        AddHeader(table, Loc.T("Поделиться", "Share"));
+        AddHint(table, Loc.T("Кнопка «Поделиться» кладёт снимок или видео в буфер обмена и открывает выбранную сеть. Вставьте файл в чат (Ctrl+V) и отправьте.",
+            "The Share button puts the screenshot or video into the clipboard and opens the chosen network. Paste it into a chat (Ctrl+V) and send."));
+        AddToggleRow(table, "Telegram", "", _shareTelegram);
+        AddToggleRow(table, "MAX", "", _shareMax);
+        AddToggleRow(table, Loc.T("ВКонтакте", "VKontakte"), "", _shareVk);
+
+        AddHeader(table, Loc.T("Открытие", "Opening"));
+        AddToggleRow(table, Loc.T("Только установленные приложения", "Only installed apps"),
+            Loc.T("Скрывать сети, которых нет на этом компьютере", "Hide networks that are not installed on this computer"), _shareOnlyInstalled);
+        AddHint(table, Loc.T("Найдено на этом компьютере: ", "Found on this computer: ") + ShareService.DescribeInstalled());
+
+        page.Controls.Add(table);
+        return page;
+    }
+
     private void SelectPage(int index)
     {
         for (int i = 0; i < _pages.Count; i++)
@@ -461,6 +487,10 @@ public sealed class SettingsForm : Form
         _cursor.Checked = Result.RecordCursor;
         _mic.Checked = Result.RecordMicrophone;
         _audioCheck.Checked = Result.AudioCheckBeforeRecord;
+        _shareTelegram.Checked = Result.ShareTelegram;
+        _shareMax.Checked = Result.ShareMax;
+        _shareVk.Checked = Result.ShareVk;
+        _shareOnlyInstalled.Checked = Result.ShareOnlyInstalled;
 
         _fps.Value = Math.Min(60, Math.Max(5, Result.VideoFps));
         _maxMinutes.Value = Math.Min(1440, Math.Max(0, Result.VideoMaxMinutes));
@@ -586,6 +616,10 @@ public sealed class SettingsForm : Form
         Result.RecordCursor = _cursor.Checked;
         Result.RecordMicrophone = _mic.Checked;
         Result.AudioCheckBeforeRecord = _audioCheck.Checked;
+        Result.ShareTelegram = _shareTelegram.Checked;
+        Result.ShareMax = _shareMax.Checked;
+        Result.ShareVk = _shareVk.Checked;
+        Result.ShareOnlyInstalled = _shareOnlyInstalled.Checked;
         Result.VideoFps = (int)_fps.Value;
         Result.VideoMaxMinutes = (int)_maxMinutes.Value;
         Result.VideoQuality = _qualityCombo.SelectedIndex < 0 ? 1 : _qualityCombo.SelectedIndex;

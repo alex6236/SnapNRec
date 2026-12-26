@@ -57,6 +57,7 @@ public sealed class CaptureOverlay : Form
     private const int IdSave = 101;
     private const int IdClose = 102;
     private const int IdPrint = 103;
+    private const int IdShare = 104;
 
     private static readonly Color[] Palette =
     {
@@ -115,6 +116,7 @@ public sealed class CaptureOverlay : Form
     private int _pressedIndex = -1;
     private Rectangle _barRect;
     private int _barWidth;
+    private ContextMenuStrip? _shareMenu;
 
 
     public Rectangle SelectedRegion { get; private set; }
@@ -183,6 +185,7 @@ public sealed class CaptureOverlay : Form
         _buttonDefs.Add((IdCopy, Loc.T("Копировать (Ctrl+C)", "Copy (Ctrl+C)"), BtnSize));
         _buttonDefs.Add((IdSave, Loc.T("Сохранить (Ctrl+S)", "Save (Ctrl+S)"), BtnSize));
         _buttonDefs.Add((IdPrint, Loc.T("Печать (Ctrl+P)", "Print (Ctrl+P)"), BtnSize));
+        _buttonDefs.Add((IdShare, Loc.T("Поделиться", "Share"), BtnSize));
         _buttonDefs.Add((IdClose, Loc.T("Закрыть (Esc)", "Close (Esc)"), BtnSize));
     }
 
@@ -522,6 +525,12 @@ public sealed class CaptureOverlay : Form
         if (id == IdPrint)
         {
             DrawGlyph(g, r, "\uE749", color);
+            return;
+        }
+
+        if (id == IdShare)
+        {
+            DrawGlyph(g, r, "\uE72D", color);
             return;
         }
 
@@ -1065,6 +1074,9 @@ public sealed class CaptureOverlay : Form
             case IdPrint:
                 PrintResult();
                 break;
+            case IdShare:
+                ShowShareMenu();
+                break;
             case IdClose:
                 Close();
                 break;
@@ -1581,7 +1593,27 @@ public sealed class CaptureOverlay : Form
     {
         CommitText();
         using Bitmap bitmap = RenderResult();
+        string? path = SaveBitmap(bitmap);
+        if (path == null)
+        {
+            return;
+        }
 
+        SavedPath = path;
+
+        if (_settings.CopyToClipboard)
+        {
+            Storage.TryCopyToClipboard(bitmap);
+        }
+
+        Confirmed = true;
+        DialogResult = DialogResult.OK;
+        Close();
+    }
+
+    /// <summary>Сохраняет готовый снимок в файл (с учётом «спрашивать папку»). Возвращает путь или null.</summary>
+    private string? SaveBitmap(Bitmap bitmap)
+    {
         string path;
         if (_settings.AskSaveLocation)
         {
@@ -1595,7 +1627,7 @@ public sealed class CaptureOverlay : Form
 
             if (dialog.ShowDialog(this) != DialogResult.OK)
             {
-                return;
+                return null;
             }
 
             path = dialog.FileName;
@@ -1615,7 +1647,7 @@ public sealed class CaptureOverlay : Form
             {
                 MessageBox.Show(this, Loc.T("Не удалось сохранить файл:\n", "Could not save the file:\n") + ex.Message, Loc.T("Ошибка", "Error"),
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
+                return null;
             }
         }
         else
@@ -1628,25 +1660,70 @@ public sealed class CaptureOverlay : Form
             {
                 MessageBox.Show(this, Loc.T("Не удалось сохранить файл:\n", "Could not save the file:\n") + ex.Message, Loc.T("Ошибка", "Error"),
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
+                return null;
             }
         }
 
-        SavedPath = path;
+        return path;
+    }
 
-        if (_settings.CopyToClipboard)
+    private void ShowShareMenu()
+    {
+        CommitText();
+        using Bitmap bitmap = RenderResult();
+        string? path = SaveBitmap(bitmap);
+        if (path == null)
         {
-            Storage.TryCopyToClipboard(bitmap);
+            return;
         }
 
-        Confirmed = true;
-        DialogResult = DialogResult.OK;
-        Close();
+        List<ShareTarget> targets = ShareService.GetTargets(_settings);
+        if (targets.Count == 0)
+        {
+            MessageBox.Show(this, Loc.T("В настройках отключены все сети для «Поделиться».", "All sharing networks are disabled in settings."),
+                Loc.T("Поделиться", "Share"), MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+
+        // Не освобождаем меню в событии Closed: это приводит к ObjectDisposedException
+        // в ToolStripManager при следующем клике мышью по окну.
+        var menu = new ContextMenuStrip();
+        _shareMenu = menu;
+
+        foreach (ShareTarget target in targets)
+        {
+            ShareNetwork network = target.Network;
+            menu.Items.Add(target.Title, null, (_, _) =>
+            {
+                if (ShareService.TryShare(path, network, out string error))
+                {
+                    SavedPath = path;
+                    Confirmed = true;
+                    DialogResult = DialogResult.OK;
+                    Close();
+                }
+                else
+                {
+                    MessageBox.Show(this, error, Loc.T("Поделиться", "Share"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            });
+        }
+
+        int index = _buttonDefs.FindIndex(b => b.Id == IdShare);
+        Rectangle rect = index >= 0 && index < _buttonRects.Count ? _buttonRects[index] : _barRect;
+        Point location = new(rect.Left, rect.Bottom + 4);
+        if (location.Y + 100 > ClientSize.Height)
+        {
+            location = new Point(rect.Left, rect.Top - 100);
+        }
+
+        menu.Show(this, location);
     }
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         base.OnFormClosed(e);
+        _shareMenu = null;
         _selectionBitmap?.Dispose();
         _selectionBitmap = null;
 

@@ -29,6 +29,7 @@ private const int HotkeyRegion = 1;
     private readonly Control _dispatcher = new Control();
     private MouseChord? _mouseChord;
     private readonly string[] _startupArgs = Array.Empty<string>();
+    private string? _lastSavedPath;
 
     public TrayApp(string[] args)
     {
@@ -128,6 +129,9 @@ menu.Items.Add(new ToolStripMenuItem(Loc.T("Скриншот области   ("
         menu.Items.Add(new ToolStripMenuItem(Loc.T("Записать видео всего экрана", "Record full screen video"), null, (_, _) => StartVideo(true)));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem(Loc.T("История", "History"), null, (_, _) => OpenHistory()));
+        menu.Items.Add(_lastSavedPath != null && File.Exists(_lastSavedPath)
+            ? ShareService.CreateMenuItem(_settings, _lastSavedPath)
+            : new ToolStripMenuItem(Loc.T("Поделиться", "Share")) { Enabled = false });
         menu.Items.Add(new ToolStripMenuItem(Loc.T("Папка со скриншотами", "Screenshots folder"), null, (_, _) => Storage.RevealInExplorer(_settings.ScreenshotFolder)));
         menu.Items.Add(new ToolStripMenuItem(Loc.T("Папка с видео", "Videos folder"), null, (_, _) => Storage.RevealInExplorer(_settings.VideoFolder)));
         menu.Items.Add(new ToolStripSeparator());
@@ -334,6 +338,8 @@ private void TakeActiveWindowShot()
 
         if (!string.IsNullOrEmpty(overlay.SavedPath))
         {
+            _lastSavedPath = overlay.SavedPath;
+            RebuildMenu();
             Notify(Loc.T("Скриншот сохранён", "Screenshot saved"), overlay.SavedPath!);
         }
         else if (overlay.CopiedOnly)
@@ -382,6 +388,9 @@ private void TakeActiveWindowShot()
             {
                 path = Storage.SaveScreenshot(bitmap, _settings);
             }
+
+            _lastSavedPath = path;
+            RebuildMenu();
 
             string text = path;
             if (_settings.CopyToClipboard && Storage.TryCopyToClipboard(bitmap))
@@ -561,6 +570,8 @@ private void TakeActiveWindowShot()
 
         if (!string.IsNullOrEmpty(path) && File.Exists(path))
         {
+            _lastSavedPath = path;
+            RebuildMenu();
             var info = new FileInfo(path);
             Notify(Loc.T("Видео сохранено", "Video saved"), path + Loc.T("\nРазмер: ", "\nSize: ") + (info.Length / 1024.0 / 1024.0).ToString("0.0") + Loc.T(" МБ", " MB"));
             if (micSilent)
@@ -620,6 +631,14 @@ private void TakeActiveWindowShot()
         }
 
         return text.Length > 900 ? text.Substring(text.Length - 900) : text;
+    }
+
+    private void RebuildMenu()
+    {
+        ContextMenuStrip? old = _tray.ContextMenuStrip;
+        _tray.ContextMenuStrip = null;
+        old?.Dispose();
+        _tray.ContextMenuStrip = BuildMenu();
     }
 
     private void OpenHistory()
