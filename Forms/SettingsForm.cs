@@ -304,6 +304,7 @@ public sealed class SettingsForm : Form
         _languageCombo.FlatStyle = FlatStyle.Flat;
         _languageCombo.BackColor = Color.FromArgb(43, 43, 43);
         _languageCombo.ForeColor = TextColor;
+        MakeDarkCombo(_languageCombo);
         _languageCombo.Items.AddRange(new object[]
         {
             Loc.T("Как в Windows", "Same as Windows"),
@@ -356,6 +357,7 @@ public sealed class SettingsForm : Form
         _qualityCombo.FlatStyle = FlatStyle.Flat;
         _qualityCombo.BackColor = Color.FromArgb(43, 43, 43);
         _qualityCombo.ForeColor = TextColor;
+        MakeDarkCombo(_qualityCombo);
         _qualityCombo.Items.AddRange(new object[]
         {
             Loc.T("Экономное — файл меньше", "Economy — smaller file"),
@@ -368,6 +370,7 @@ public sealed class SettingsForm : Form
         _micCombo.FlatStyle = FlatStyle.Flat;
         _micCombo.BackColor = Color.FromArgb(43, 43, 43);
         _micCombo.ForeColor = TextColor;
+        MakeDarkCombo(_micCombo);
 
         // Список устройств тянется по ширине, а кнопки имеют фиксированную ширину —
         // так кнопка «Проверить» не вылезает за край окна даже при его уменьшении.
@@ -447,6 +450,42 @@ public sealed class SettingsForm : Form
 
         page.Controls.Add(table);
         return page;
+    }
+
+    /// <summary>
+    /// Обычный ComboBox на тёмной теме рисует текст системным тёмным цветом
+    /// (и в закрытом поле, и в раскрытом списке), поэтому пункты рисуем сами.
+    /// </summary>
+    private static void MakeDarkCombo(ComboBox combo)
+    {
+        combo.DrawMode = DrawMode.OwnerDrawFixed;
+        combo.ItemHeight = Math.Max(16, combo.Font.Height + 5);
+        combo.DrawItem += DarkComboDrawItem;
+    }
+
+    private static void DarkComboDrawItem(object? sender, DrawItemEventArgs e)
+    {
+        if (sender is not ComboBox combo)
+        {
+            return;
+        }
+
+        Color back = combo.Enabled ? Color.FromArgb(43, 43, 43) : Color.FromArgb(54, 54, 54);
+        using (var brush = new SolidBrush(back))
+        {
+            e.Graphics.FillRectangle(brush, e.Bounds);
+        }
+
+        // Для закрытого поля Windows присылает отрисовку с e.Index = -1 —
+        // тогда рисуем выбранный пункт сами.
+        int index = e.Index >= 0 ? e.Index : combo.SelectedIndex;
+        if (index >= 0 && index < combo.Items.Count)
+        {
+            string text = combo.GetItemText(combo.Items[index]);
+            Color fore = combo.Enabled ? Color.FromArgb(242, 242, 242) : Color.FromArgb(200, 200, 200);
+            TextRenderer.DrawText(e.Graphics, text, combo.Font, e.Bounds, fore,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
     }
 
     private void SelectPage(int index)
