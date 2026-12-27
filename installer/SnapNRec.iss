@@ -3,7 +3,7 @@
 
 #define MyAppName "SnapNRec"
 #define MyAppVersion "1.0.0"
-#define MyAppExeName "Skrinshoter.exe"
+#define MyAppExeName "SnapNRec.exe"
 #define MySourceDir "..\bin\Release\net48"
 
 [Setup]

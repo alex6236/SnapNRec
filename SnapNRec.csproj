@@ -7,7 +7,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>
-    <AssemblyName>Skrinshoter</AssemblyName>
+    <AssemblyName>SnapNRec</AssemblyName>
     <RootNamespace>Skrinshoter</RootNamespace>
     <Product>SnapNRec</Product>
     <AssemblyTitle>SnapNRec</AssemblyTitle>
@@ -19,7 +19,11 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="NAudio" Version="2.2.1" />
+    <!-- Только нужные части NAudio: звук захватывается через WASAPI (NAudio.Wasapi),
+         форматы и буферы — из NAudio.Core. Мета-пакет NAudio тянул за собой
+         ещё Asio, Midi, WinMM и WinForms, которые программе не нужны. -->
+    <PackageReference Include="NAudio.Core" Version="2.2.1" />
+    <PackageReference Include="NAudio.Wasapi" Version="2.2.1" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />
     <EmbeddedResource Include="app.ico" LogicalName="Skrinshoter.app.ico" />
   </ItemGroup>

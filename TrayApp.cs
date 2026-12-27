@@ -34,6 +34,9 @@ private const int HotkeyRegion = 1;
     public TrayApp(string[] args)
     {
         _settings = SettingsStore.Load();
+        // Обновляем запись автозапуска при каждом старте: в ней хранится полный путь к exe,
+        // и после переименования (Skrinshoter.exe → SnapNRec.exe) старый путь мог бы устареть.
+        AutoStart.Apply(_settings.AutoStart);
         Storage.EnsureFolders(_settings);
         HistoryStore.Migrate(_settings);
         _dispatcher.CreateControl();
