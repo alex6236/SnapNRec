@@ -5,7 +5,7 @@ namespace Skrinshoter.Core;
 
 public static class Log
 {
-    private static readonly string Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "skrinshoter.log");
+    private static readonly string Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "snapnrec.log");
 
     public static void Write(string message)
     {

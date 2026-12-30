@@ -9,7 +9,7 @@ namespace Skrinshoter.Core;
 /// <summary>Значок приложения из встроенного ресурса app.ico (набор размеров 16–256 px).</summary>
 public static class AppIcon
 {
-    private const string ResourceName = "Skrinshoter.app.ico";
+    private const string ResourceName = "SnapNRec.app.ico";
     private static Icon? _small;
     private static Icon? _window;
 

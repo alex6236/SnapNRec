@@ -17,8 +17,7 @@ public static class HistoryStore
 {
     private static readonly object Sync = new();
 
-    private static readonly string Dir = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SkrinshoterLocal");
+    private static readonly string Dir = SettingsStore.Dir;
 
     private static readonly string FilePath = Path.Combine(Dir, "history.json");
 

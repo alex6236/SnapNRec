@@ -174,7 +174,7 @@ internal sealed class HotkeyWindow : NativeWindow, IDisposable
     {
         CreateHandle(new CreateParams
         {
-            Caption = "SkrinshoterHotkeySink",
+            Caption = "SnapNRecHotkeySink",
             Parent = IntPtr.Zero
         });
     }

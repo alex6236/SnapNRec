@@ -2,7 +2,7 @@
 ; Сборка: "C:\Program Files(x86)\Inno Setup 6\ISCC.exe" installer\SnapNRec.iss
 
 #define MyAppName "SnapNRec"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.0.1"
 #define MyAppExeName "SnapNRec.exe"
 #define MySourceDir "..\bin\Release\net48"
 
@@ -26,7 +26,7 @@ UninstallDisplayName={#MyAppName}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-VersionInfoVersion=1.0.0.0
+VersionInfoVersion=1.0.1.0
 VersionInfoProductName={#MyAppName}
 VersionInfoDescription=SnapNRec {#MyAppVersion} Setup
 
@@ -39,6 +39,7 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#MySourceDir}\*"; Excludes: "*.pdb,*.lnk,*.xml"; DestDir: "{app}"; Flags: ignoreversion
+Source: "license.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"

@@ -7,7 +7,8 @@ namespace Skrinshoter.Core;
 public static class AutoStart
 {
     private const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string ValueName = "SkrinshoterLocal";
+    private const string ValueName = "SnapNRec";
+    private const string LegacyValueName = "SkrinshoterLocal";
 
     public static void Apply(bool enabled)
     {
@@ -18,6 +19,9 @@ public static class AutoStart
             {
                 return;
             }
+
+            // Убираем запись от прежнего имени, чтобы она не осталась после обновления.
+            key.DeleteValue(LegacyValueName, false);
 
             if (enabled)
             {

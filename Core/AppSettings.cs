@@ -53,10 +53,51 @@ public sealed class AppSettings
 
 public static class SettingsStore
 {
-    private static readonly string Dir = Path.Combine(
+    internal static readonly string Dir = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SnapNRec");
+
+    private static readonly string LegacyDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SkrinshoterLocal");
 
     private static readonly string FilePath = Path.Combine(Dir, "settings.json");
+
+    /// <summary>Переносит папку с настройками и историей от прежнего имени SkrinshoterLocal в SnapNRec.</summary>
+    public static void MigrateLegacyFolder()
+    {
+        try
+        {
+            if (!Directory.Exists(LegacyDir) || Directory.Exists(Dir))
+            {
+                return;
+            }
+
+            Directory.Move(LegacyDir, Dir);
+        }
+        catch
+        {
+            try
+            {
+                if (!Directory.Exists(LegacyDir))
+                {
+                    return;
+                }
+
+                Directory.CreateDirectory(Dir);
+                foreach (string file in Directory.GetFiles(LegacyDir))
+                {
+                    string target = Path.Combine(Dir, Path.GetFileName(file));
+                    if (!File.Exists(target))
+                    {
+                        File.Copy(file, target);
+                    }
+                }
+            }
+            catch
+            {
+                // миграция не должна ронять приложение
+            }
+        }
+    }
 
     public static AppSettings Load()
     {
