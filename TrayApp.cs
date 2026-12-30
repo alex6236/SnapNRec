@@ -285,10 +285,11 @@ private void TakeActiveWindowShot()
 
         _busy = true;
         Bitmap? screen = null;
+        using ScreenCapture.CursorSnapshot? cursor = _settings.ShowCursorOnScreenshot ? ScreenCapture.CaptureCursor() : null;
         try
         {
             Rectangle bounds = ScreenCapture.VirtualBounds;
-            screen = ScreenCapture.Capture(bounds, _settings.ShowCursorOnScreenshot);
+            screen = ScreenCapture.Capture(bounds);
 
             Rectangle? area = preselectArea;
             if (fullScreen)
@@ -308,20 +309,21 @@ private void TakeActiveWindowShot()
                 if (!_settings.ShowToolbar)
                 {
                     using Bitmap crop = ScreenCapture.Crop(screen, bounds, a);
+                    DrawCursorOn(crop, a.Location, cursor);
                     SaveAndNotify(crop);
                     return;
                 }
 
                 var localPreselect = new Rectangle(a.X - bounds.X, a.Y - bounds.Y, a.Width, a.Height);
-                using var overlay = new CaptureOverlay(screen, bounds, CaptureMode.Screenshot, _settings, localPreselect);
+                using var overlay = new CaptureOverlay(screen, bounds, CaptureMode.Screenshot, _settings, localPreselect, cursor);
                 overlay.ShowDialog();
-                FinishOverlay(overlay, screen, bounds);
+                FinishOverlay(overlay, screen, bounds, cursor);
             }
             else
             {
-                using var overlay = new CaptureOverlay(screen, bounds, CaptureMode.Screenshot, _settings, null);
+                using var overlay = new CaptureOverlay(screen, bounds, CaptureMode.Screenshot, _settings, null, cursor);
                 overlay.ShowDialog();
-                FinishOverlay(overlay, screen, bounds);
+                FinishOverlay(overlay, screen, bounds, cursor);
             }
         }
         catch (Exception ex)
@@ -336,7 +338,18 @@ private void TakeActiveWindowShot()
         }
     }
 
-    private void FinishOverlay(CaptureOverlay overlay, Bitmap screen, Rectangle bounds)
+    private static void DrawCursorOn(Bitmap bitmap, Point origin, ScreenCapture.CursorSnapshot? cursor)
+    {
+        if (cursor == null)
+        {
+            return;
+        }
+
+        using Graphics g = Graphics.FromImage(bitmap);
+        cursor.Draw(g, origin);
+    }
+
+    private void FinishOverlay(CaptureOverlay overlay, Bitmap screen, Rectangle bounds, ScreenCapture.CursorSnapshot? cursor)
     {
         if (overlay.Confirmed && _settings.PlaySound)
         {
@@ -356,6 +369,7 @@ private void TakeActiveWindowShot()
         else if (overlay.Confirmed && overlay.SelectedRegion.Width > 0)
         {
             using Bitmap crop = ScreenCapture.Crop(screen, bounds, overlay.SelectedRegion);
+            DrawCursorOn(crop, overlay.SelectedRegion.Location, cursor);
             SaveAndNotify(crop);
         }
     }

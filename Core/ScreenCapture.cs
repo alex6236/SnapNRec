@@ -77,6 +77,91 @@ public static class ScreenCapture
         }
     }
 
+    /// <summary>Снимок курсора: картинка, положение и «горячая точка». Используется, чтобы показывать курсор только в итоговом снимке, а не на фоне выбора области.</summary>
+    public sealed class CursorSnapshot : IDisposable
+    {
+        private Bitmap? _image;
+        private readonly Point _location;
+        private readonly Point _hotspot;
+
+        internal CursorSnapshot(Bitmap image, Point location, Point hotspot)
+        {
+            _image = image;
+            _location = location;
+            _hotspot = hotspot;
+        }
+
+        public void Draw(Graphics g, Point origin)
+        {
+            if (_image == null)
+            {
+                return;
+            }
+
+            g.DrawImage(_image, _location.X - origin.X - _hotspot.X, _location.Y - origin.Y - _hotspot.Y);
+        }
+
+        public void Dispose()
+        {
+            _image?.Dispose();
+            _image = null;
+        }
+    }
+
+    public static CursorSnapshot? CaptureCursor()
+    {
+        try
+        {
+            var info = new Native.CURSORINFO { cbSize = Marshal.SizeOf<Native.CURSORINFO>() };
+            if (!Native.GetCursorInfo(ref info) || (info.flags & Native.CURSOR_SHOWING) == 0 || info.hCursor == IntPtr.Zero)
+            {
+                return null;
+            }
+
+            int hotX = 0;
+            int hotY = 0;
+            if (Native.GetIconInfo(info.hCursor, out Native.ICONINFO icon))
+            {
+                hotX = icon.xHotspot;
+                hotY = icon.yHotspot;
+                if (icon.hbmColor != IntPtr.Zero)
+                {
+                    Native.DeleteObject(icon.hbmColor);
+                }
+
+                if (icon.hbmMask != IntPtr.Zero)
+                {
+                    Native.DeleteObject(icon.hbmMask);
+                }
+            }
+
+            int width = Native.GetSystemMetrics(13); // SM_CXCURSOR
+            int height = Native.GetSystemMetrics(14); // SM_CYCURSOR
+            if (width <= 0) width = 32;
+            if (height <= 0) height = 32;
+
+            var bitmap = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(bitmap))
+            {
+                IntPtr hdc = g.GetHdc();
+                try
+                {
+                    Native.DrawIconEx(hdc, 0, 0, info.hCursor, width, height, 0, IntPtr.Zero, Native.DI_NORMAL);
+                }
+                finally
+                {
+                    g.ReleaseHdc(hdc);
+                }
+            }
+
+            return new CursorSnapshot(bitmap, new Point(info.ptScreenPos.X, info.ptScreenPos.Y), new Point(hotX, hotY));
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
     public static Rectangle GetForegroundWindowBounds()
     {
         try

@@ -1,8 +1,8 @@
-﻿; Установщик SnapNRec (Inno Setup 6)
+; Установщик SnapNRec (Inno Setup 6)
 ; Сборка: "C:\Program Files(x86)\Inno Setup 6\ISCC.exe" installer\SnapNRec.iss
 
 #define MyAppName "SnapNRec"
-#define MyAppVersion "1.0.2"
+#define MyAppVersion "1.0.3"
 #define MyAppExeName "SnapNRec.exe"
 #ifndef MySourceDir
 #define MySourceDir "..\bin\Release\net48"
@@ -28,7 +28,7 @@ UninstallDisplayName={#MyAppName}
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
-VersionInfoVersion=1.0.2.0
+VersionInfoVersion=1.0.3.0
 VersionInfoProductName={#MyAppName}
 VersionInfoDescription=SnapNRec {#MyAppVersion} Setup
 

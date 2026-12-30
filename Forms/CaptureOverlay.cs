@@ -78,6 +78,7 @@ public sealed class CaptureOverlay : Form
     private readonly Rectangle _virtual;
     private readonly CaptureMode _mode;
     private readonly AppSettings _settings;
+    private readonly ScreenCapture.CursorSnapshot? _cursor;
 
     private readonly List<(int Id, string Tip, int Width)> _buttonDefs = new();
     private readonly List<Rectangle> _buttonRects = new();
@@ -124,12 +125,13 @@ public sealed class CaptureOverlay : Form
     public string? SavedPath { get; private set; }
     public bool CopiedOnly { get; private set; }
 
-    public CaptureOverlay(Bitmap screen, Rectangle virtualBounds, CaptureMode mode, AppSettings settings, Rectangle? preselect = null)
+    public CaptureOverlay(Bitmap screen, Rectangle virtualBounds, CaptureMode mode, AppSettings settings, Rectangle? preselect = null, ScreenCapture.CursorSnapshot? cursor = null)
     {
         _screen = screen;
         _virtual = virtualBounds;
         _mode = mode;
         _settings = settings;
+        _cursor = cursor;
         _thickness = Compat.Clamp(settings.InkThickness, 1, 16);
 
         FormBorderStyle = FormBorderStyle.None;
@@ -196,6 +198,7 @@ public sealed class CaptureOverlay : Form
         Activate();
         Focus();
         Cursor = Cursors.Cross;
+        Cursor.Current = Cursors.Cross;
     }
 
     private static bool HasSeparatorAfter(int id)
@@ -1436,6 +1439,11 @@ public sealed class CaptureOverlay : Form
         if (_selectionBitmap != null)
         {
             g.DrawImage(_selectionBitmap, 0, 0);
+        }
+
+        if (_cursor != null)
+        {
+            _cursor.Draw(g, SelectedRegion.Location);
         }
 
         g.SmoothingMode = SmoothingMode.AntiAlias;
