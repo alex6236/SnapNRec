@@ -1,0 +1,5 @@
+Portable mode marker for SnapNRec.
+
+While this file is next to SnapNRec.exe, the program stores settings, history,
+screenshots and videos in the Data folder next to SnapNRec.exe instead of
+%APPDATA%, and does not write to the registry.

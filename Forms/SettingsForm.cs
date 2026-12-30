@@ -297,7 +297,11 @@ public sealed class SettingsForm : Form
         AddToggleRow(table, Loc.T("Копировать скриншот в буфер обмена", "Copy screenshot to the clipboard"), "", _copy);
         AddToggleRow(table, Loc.T("Звуковой сигнал при снимке", "Sound on screenshot"), "", _sound);
         AddToggleRow(table, Loc.T("Уведомления в трее", "Tray notifications"), Loc.T("Всплывающие сообщения о сохранении, записи и ошибках", "Balloon messages about saving, recording and errors"), _notifications);
-        AddToggleRow(table, Loc.T("Запускать при входе в Windows", "Run at Windows startup"), "", _autoStart);
+
+        if (!SettingsStore.IsPortable)
+        {
+            AddToggleRow(table, Loc.T("Запускать при входе в Windows", "Run at Windows startup"), "", _autoStart);
+        }
 
         _languageCombo.Width = 220;
         _languageCombo.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -648,7 +652,7 @@ public sealed class SettingsForm : Form
         Result.ShowToolbar = _toolbar.Checked;
         Result.PlaySound = _sound.Checked;
         Result.ShowNotifications = _notifications.Checked;
-        Result.AutoStart = _autoStart.Checked;
+        Result.AutoStart = !SettingsStore.IsPortable && _autoStart.Checked;
         Result.AskSaveLocation = _askLocation.Checked;
         Result.MouseChordShot = _mouseChord.Checked;
         Result.RecordSystemAudio = _systemSound.Checked;
@@ -682,7 +686,11 @@ public sealed class SettingsForm : Form
             return;
         }
 
-        AutoStart.Apply(Result.AutoStart);
+        if (!SettingsStore.IsPortable)
+        {
+            AutoStart.Apply(Result.AutoStart);
+        }
+
         SettingsStore.Save(Result);
         DialogResult = DialogResult.OK;
         Close();

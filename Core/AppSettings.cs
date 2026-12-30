@@ -6,8 +6,8 @@ namespace Skrinshoter.Core;
 
 public sealed class AppSettings
 {
-    public string ScreenshotFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), Loc.T("Скриншоты", "Screenshots"));
-    public string VideoFolder { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), Loc.T("Скриншоты", "Screenshots"));
+    public string ScreenshotFolder { get; set; } = "";
+    public string VideoFolder { get; set; } = "";
     public string HotkeyRegion { get; set; } = "Alt+Shift+1";
     public string HotkeyActiveWindow { get; set; } = "Alt+Shift+4";
     public string HotkeyFullScreen { get; set; } = "Alt+Shift+2";
@@ -53,13 +53,51 @@ public sealed class AppSettings
 
 public static class SettingsStore
 {
-    internal static readonly string Dir = Path.Combine(
+    public const string PortableMarkerName = "SnapNRec.portable";
+
+    internal static readonly string AppDataDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SnapNRec");
 
     private static readonly string LegacyDir = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SkrinshoterLocal");
 
-    private static readonly string FilePath = Path.Combine(Dir, "settings.json");
+    internal static string Dir { get; private set; } = AppDataDir;
+
+    internal static bool IsPortable { get; private set; }
+
+    private static string FilePath => Path.Combine(Dir, "settings.json");
+
+    internal static string DefaultScreenshotFolder => IsPortable
+        ? Path.Combine(Dir, "Screenshots")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), Loc.T("Скриншоты", "Screenshots"));
+
+    internal static string DefaultVideoFolder => IsPortable
+        ? Path.Combine(Dir, "Videos")
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), Loc.T("Скриншоты", "Screenshots"));
+
+    /// <summary>Определяет портативный режим по файлу-маркеру рядом с exe и переносит старые данные.</summary>
+    public static void Initialize()
+    {
+        try
+        {
+            string exeDir = AppDomain.CurrentDomain.BaseDirectory;
+            if (!string.IsNullOrEmpty(exeDir) &&
+                File.Exists(Path.Combine(exeDir, PortableMarkerName)))
+            {
+                IsPortable = true;
+                Dir = Path.Combine(exeDir, "Data");
+            }
+        }
+        catch
+        {
+            // при любой ошибке остаёмся в обычном режиме
+        }
+
+        if (!IsPortable)
+        {
+            MigrateLegacyFolder();
+        }
+    }
 
     /// <summary>Переносит папку с настройками и историей от прежнего имени SkrinshoterLocal в SnapNRec.</summary>
     public static void MigrateLegacyFolder()
@@ -205,12 +243,12 @@ public static class SettingsStore
     {
         if (string.IsNullOrWhiteSpace(s.ScreenshotFolder))
         {
-            s.ScreenshotFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), Loc.T("Скриншоты", "Screenshots"));
+            s.ScreenshotFolder = DefaultScreenshotFolder;
         }
 
         if (string.IsNullOrWhiteSpace(s.VideoFolder))
         {
-            s.VideoFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), Loc.T("Скриншоты", "Screenshots"));
+            s.VideoFolder = DefaultVideoFolder;
         }
 
         if (s.InkThickness < 1) s.InkThickness = 1;

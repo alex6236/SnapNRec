@@ -1,117 +1,43 @@
 using System;
-using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Threading;
 
 namespace Skrinshoter.Core;
 
+/// <summary>
+/// Вызов снимка одновременным нажатием левой и правой кнопки мыши.
+/// Работает пассивно: опрашивает состояние кнопок и курсора и ничего не перехватывает
+/// и не подменяет, поэтому обычные клики, выделение текста и перетаскивание не задерживаются.
+/// </summary>
 public sealed class MouseChord : IDisposable
 {
-    private const int WH_MOUSE_LL = 14;
-    private const int WM_MOUSEMOVE = 0x0200;
-    private const int WM_LBUTTONDOWN = 0x0201;
-    private const int WM_RBUTTONDOWN = 0x0204;
-    private const int WM_LBUTTONUP = 0x0202;
-    private const int WM_RBUTTONUP = 0x0205;
-    private const int WM_QUIT = 0x0012;
-    private const int WM_PENDING_TIMER = 0x8001;
-
-    private const uint MOUSEEVENTF_LEFTDOWN = 0x0002;
-    private const uint MOUSEEVENTF_LEFTUP = 0x0004;
-    private const uint MOUSEEVENTF_RIGHTDOWN = 0x0008;
-    private const uint MOUSEEVENTF_RIGHTUP = 0x0010;
-    private const uint LLMHF_INJECTED = 0x00000001;
-    private const long InjectTag = 0x534B5231;
-
+    private const int VK_LBUTTON = 0x01;
+    private const int VK_RBUTTON = 0x02;
+    private const int PollIntervalMs = 10;
     private const int ChordWindowMs = 250;
-    private const int MoveCancelDistance = 10;
     private const int ChordDistance = 14;
 
-    private const int InjectLeftDown = 1;
-    private const int InjectRightDown = 2;
-    private const int InjectLeftClick = 3;
-    private const int InjectRightClick = 4;
-
-    private delegate IntPtr LowLevelMouseProc(int nCode, IntPtr wParam, IntPtr lParam);
-
     [StructLayout(LayoutKind.Sequential)]
-    private struct MSLLHOOKSTRUCT
+    private struct POINT
     {
-        public int X;
-        public int Y;
-        public uint MouseData;
-        public uint Flags;
-        public uint Time;
-        public IntPtr DwExtraInfo;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MSG
-    {
-        public IntPtr Hwnd;
-        public uint Message;
-        public IntPtr WParam;
-        public IntPtr LParam;
-        public uint Time;
         public int X;
         public int Y;
     }
 
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern IntPtr SetWindowsHookEx(int idHook, LowLevelMouseProc lpfn, IntPtr hMod, uint dwThreadId);
-
-    [DllImport("user32.dll", SetLastError = true)]
-    private static extern bool UnhookWindowsHookEx(IntPtr hhk);
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int vKey);
 
     [DllImport("user32.dll")]
-    private static extern IntPtr CallNextHookEx(IntPtr hhk, int nCode, IntPtr wParam, IntPtr lParam);
+    private static extern bool GetCursorPos(out POINT lpPoint);
 
-    [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
-    private static extern IntPtr GetModuleHandle(string? lpModuleName);
-
-    [DllImport("user32.dll")]
-    private static extern int GetMessage(out MSG lpMsg, IntPtr hWnd, uint wMsgFilterMin, uint wMsgFilterMax);
-
-    [DllImport("user32.dll")]
-    private static extern bool TranslateMessage(ref MSG lpMsg);
-
-    [DllImport("user32.dll")]
-    private static extern IntPtr DispatchMessage(ref MSG lpMsg);
-
-    [DllImport("user32.dll")]
-    private static extern bool PostThreadMessage(uint idThread, uint msg, IntPtr wParam, IntPtr lParam);
-
-    [DllImport("kernel32.dll")]
-    private static extern uint GetCurrentThreadId();
-
-    [DllImport("user32.dll")]
-    private static extern void mouse_event(uint dwFlags, uint dx, uint dy, uint dwData, UIntPtr dwExtraInfo);
-
-    private readonly object _sync = new();
-    private readonly BlockingCollection<int> _injectQueue = new();
-    private readonly LowLevelMouseProc _proc;
     private readonly Thread _thread;
-    private readonly Thread _injectThread;
-    private System.Threading.Timer? _timer;
-    private IntPtr _hook = IntPtr.Zero;
-    private uint _threadId;
-    private long _pendingTick;
-    private int _pendingButton;
-    private int _pendingX;
-    private int _pendingY;
-    private bool _chordHeld;
-    private bool _chordLeft;
-    private bool _chordRight;
     private volatile bool _enabled = true;
-    private bool _disposed;
+    private volatile bool _disposed;
 
     public MouseChord()
     {
-        _proc = HookProc;
-        _thread = new Thread(Run) { IsBackground = true, Name = "MouseChordHook" };
+        _thread = new Thread(Run) { IsBackground = true, Name = "MouseChordPoll" };
         _thread.Start();
-        _injectThread = new Thread(InjectLoop) { IsBackground = true, Name = "MouseChordInject" };
-        _injectThread.Start();
     }
 
     public bool Enabled
@@ -122,273 +48,175 @@ public sealed class MouseChord : IDisposable
 
     public event Action? ChordPressed;
 
+    private static bool IsDown(int vk) => (GetAsyncKeyState(vk) & 0x8000) != 0;
+
     private void Run()
     {
-        _threadId = GetCurrentThreadId();
-        _hook = SetWindowsHookEx(WH_MOUSE_LL, _proc, GetModuleHandle(null), 0);
-        if (_hook == IntPtr.Zero)
-        {
-            Log.Write("MouseChord: hook failed, error " + Marshal.GetLastWin32Error());
-            return;
-        }
+        bool leftPrev = false;
+        bool rightPrev = false;
+        bool chordHeld = false;
+        bool waiting = false;
+        bool firstWasLeft = false;
+        long firstDownTick = 0;
+        int startX = 0;
+        int startY = 0;
 
-        while (GetMessage(out MSG msg, IntPtr.Zero, 0, 0) > 0)
+        while (!_disposed)
         {
-            if (msg.Message == WM_PENDING_TIMER)
+            try
             {
-                HandlePendingTimeout();
+                Thread.Sleep(PollIntervalMs);
+            }
+            catch
+            {
+                break;
+            }
+
+            if (_disposed)
+            {
+                break;
+            }
+
+            bool left = IsDown(VK_LBUTTON);
+            bool right = IsDown(VK_RBUTTON);
+            bool leftDown = left && !leftPrev;
+            bool rightDown = right && !rightPrev;
+            leftPrev = left;
+            rightPrev = right;
+
+            if (!_enabled)
+            {
+                waiting = false;
+                chordHeld = left && right;
                 continue;
             }
 
-            TranslateMessage(ref msg);
-            DispatchMessage(ref msg);
-        }
-
-        if (_hook != IntPtr.Zero)
-        {
-            UnhookWindowsHookEx(_hook);
-            _hook = IntPtr.Zero;
-        }
-    }
-
-    private void InjectLoop()
-    {
-        try
-        {
-            foreach (int command in _injectQueue.GetConsumingEnumerable())
+            if (!left && !right)
             {
-                switch (command)
-                {
-                    case InjectLeftDown:
-                        mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, (UIntPtr)InjectTag);
-                        break;
-                    case InjectRightDown:
-                        mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, (UIntPtr)InjectTag);
-                        break;
-                    case InjectLeftClick:
-                        mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, (UIntPtr)InjectTag);
-                        Thread.Sleep(5);
-                        mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, (UIntPtr)InjectTag);
-                        break;
-                    case InjectRightClick:
-                        mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, (UIntPtr)InjectTag);
-                        Thread.Sleep(5);
-                        mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, (UIntPtr)InjectTag);
-                        break;
-                }
-            }
-        }
-        catch
-        {
-        }
-    }
-
-    private IntPtr HookProc(int nCode, IntPtr wParam, IntPtr lParam)
-    {
-        if (nCode < 0 || _disposed)
-        {
-            return CallNextHookEx(_hook, nCode, wParam, lParam);
-        }
-
-        int message = wParam.ToInt32();
-        bool isDown = message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN;
-        bool isUp = message == WM_LBUTTONUP || message == WM_RBUTTONUP;
-        if (!isDown && !isUp && message != WM_MOUSEMOVE)
-        {
-            return CallNextHookEx(_hook, nCode, wParam, lParam);
-        }
-
-        MSLLHOOKSTRUCT info = Marshal.PtrToStructure<MSLLHOOKSTRUCT>(lParam);
-        if ((info.Flags & LLMHF_INJECTED) != 0 && info.DwExtraInfo.ToInt64() == InjectTag)
-        {
-            return CallNextHookEx(_hook, nCode, wParam, lParam);
-        }
-
-        lock (_sync)
-        {
-            if (_disposed)
-            {
-                return CallNextHookEx(_hook, nCode, wParam, lParam);
+                chordHeld = false;
+                waiting = false;
+                continue;
             }
 
-            if (_chordHeld)
+            if (chordHeld)
             {
-                if (message == WM_LBUTTONDOWN)
+                continue;
+            }
+
+            if (left && right)
+            {
+                if (leftDown && rightDown)
                 {
-                    _chordLeft = true;
-                    return (IntPtr)1;
+                    Fire(ref chordHeld, ref waiting);
+                    continue;
                 }
 
-                if (message == WM_RBUTTONDOWN)
+                if (waiting)
                 {
-                    _chordRight = true;
-                    return (IntPtr)1;
-                }
-
-                if (message == WM_LBUTTONUP)
-                {
-                    _chordLeft = false;
-                    if (!_chordRight)
+                    long elapsed = Compat.TickMilliseconds() - firstDownTick;
+                    if (elapsed <= ChordWindowMs && SamePlace(startX, startY))
                     {
-                        FinishChordLocked();
+                        Fire(ref chordHeld, ref waiting);
                     }
-
-                    return (IntPtr)1;
-                }
-
-                if (message == WM_RBUTTONUP)
-                {
-                    _chordRight = false;
-                    if (!_chordLeft)
+                    else
                     {
-                        FinishChordLocked();
+                        waiting = false;
                     }
-
-                    return (IntPtr)1;
                 }
 
-                return CallNextHookEx(_hook, nCode, wParam, lParam);
+                continue;
             }
 
-            if (_pendingTick != 0)
+            if (leftDown && left)
             {
-                if (isDown)
+                waiting = true;
+                firstWasLeft = true;
+                firstDownTick = Compat.TickMilliseconds();
+                if (GetCursorPos(out POINT p))
                 {
-                    int button = message == WM_LBUTTONDOWN ? 1 : 2;
-                    long now = Compat.TickMilliseconds();
-                    if (button != _pendingButton && _enabled &&
-                        now - _pendingTick <= ChordWindowMs &&
-                        Math.Abs(info.X - _pendingX) <= ChordDistance &&
-                        Math.Abs(info.Y - _pendingY) <= ChordDistance)
-                    {
-                        _pendingTick = 0;
-                        _pendingButton = 0;
-                        _timer?.Change(Timeout.Infinite, Timeout.Infinite);
-                        _chordHeld = true;
-                        _chordLeft = true;
-                        _chordRight = true;
-                        return (IntPtr)1;
-                    }
-
-                    FlushPendingDownLocked();
-                    return CallNextHookEx(_hook, nCode, wParam, lParam);
+                    startX = p.X;
+                    startY = p.Y;
                 }
 
-                if (isUp)
-                {
-                    int button = message == WM_LBUTTONUP ? 1 : 2;
-                    if (button == _pendingButton)
-                    {
-                        int pending = _pendingButton;
-                        _pendingTick = 0;
-                        _pendingButton = 0;
-                        _timer?.Change(Timeout.Infinite, Timeout.Infinite);
-                        _injectQueue.Add(pending == 1 ? InjectLeftClick : InjectRightClick);
-                        return (IntPtr)1;
-                    }
-
-                    return CallNextHookEx(_hook, nCode, wParam, lParam);
-                }
-
-                if (message == WM_MOUSEMOVE &&
-                    (Math.Abs(info.X - _pendingX) > MoveCancelDistance ||
-                     Math.Abs(info.Y - _pendingY) > MoveCancelDistance))
-                {
-                    FlushPendingDownLocked();
-                }
-
-                return CallNextHookEx(_hook, nCode, wParam, lParam);
+                continue;
             }
 
-            if (isDown && _enabled)
+            if (rightDown && right)
             {
-                _pendingTick = Compat.TickMilliseconds();
-                _pendingButton = message == WM_LBUTTONDOWN ? 1 : 2;
-                _pendingX = info.X;
-                _pendingY = info.Y;
-                if (_timer == null)
+                waiting = true;
+                firstWasLeft = false;
+                firstDownTick = Compat.TickMilliseconds();
+                if (GetCursorPos(out POINT p))
                 {
-                    _timer = new System.Threading.Timer(OnPendingTimeout);
+                    startX = p.X;
+                    startY = p.Y;
                 }
 
-                _timer.Change(ChordWindowMs, Timeout.Infinite);
-                return (IntPtr)1;
+                continue;
             }
 
-            return CallNextHookEx(_hook, nCode, wParam, lParam);
+            if (!waiting)
+            {
+                continue;
+            }
+
+            bool firstStillDown = firstWasLeft ? left : right;
+            bool otherDown = firstWasLeft ? right : left;
+            if (!firstStillDown || otherDown)
+            {
+                waiting = false;
+                continue;
+            }
+
+            long since = Compat.TickMilliseconds() - firstDownTick;
+            if (since > ChordWindowMs || !SamePlace(startX, startY))
+            {
+                waiting = false;
+            }
         }
     }
 
-    private void OnPendingTimeout(object? state)
+    private static bool SamePlace(int startX, int startY)
     {
-        if (_threadId != 0)
+        if (!GetCursorPos(out POINT cur))
         {
-            PostThreadMessage(_threadId, WM_PENDING_TIMER, IntPtr.Zero, IntPtr.Zero);
+            return true;
         }
+
+        return Math.Abs(cur.X - startX) <= ChordDistance && Math.Abs(cur.Y - startY) <= ChordDistance;
     }
 
-    private void HandlePendingTimeout()
+    private void Fire(ref bool chordHeld, ref bool waiting)
     {
-        lock (_sync)
-        {
-            if (_pendingTick == 0 || _disposed || _chordHeld)
-            {
-                return;
-            }
+        chordHeld = true;
+        waiting = false;
 
-            long elapsed = Compat.TickMilliseconds() - _pendingTick;
-            if (elapsed < ChordWindowMs - 5)
-            {
-                _timer?.Change((int)(ChordWindowMs - elapsed), Timeout.Infinite);
-                return;
-            }
-
-            FlushPendingDownLocked();
-        }
-    }
-
-    private void FlushPendingDownLocked()
-    {
-        if (_pendingTick == 0)
+        Action? handler = ChordPressed;
+        if (handler == null)
         {
             return;
         }
 
-        int button = _pendingButton;
-        _pendingTick = 0;
-        _pendingButton = 0;
-        _timer?.Change(Timeout.Infinite, Timeout.Infinite);
-        _injectQueue.Add(button == 1 ? InjectLeftDown : InjectRightDown);
-    }
-
-    private void FinishChordLocked()
-    {
-        _chordHeld = false;
-        ThreadPool.QueueUserWorkItem(_ => ChordPressed?.Invoke());
+        ThreadPool.QueueUserWorkItem(_ =>
+        {
+            try
+            {
+                handler();
+            }
+            catch
+            {
+            }
+        });
     }
 
     public void Dispose()
     {
-        lock (_sync)
-        {
-            _disposed = true;
-            _timer?.Dispose();
-            _timer = null;
-        }
-
+        _disposed = true;
         try
         {
-            _injectQueue.CompleteAdding();
-        }
-        catch
-        {
-        }
-
-        try
-        {
-            if (_threadId != 0)
+            if (_thread.IsAlive)
             {
-                PostThreadMessage(_threadId, WM_QUIT, IntPtr.Zero, IntPtr.Zero);
+                _thread.Join(200);
             }
         }
         catch

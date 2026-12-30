@@ -7,8 +7,8 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        // Переносим настройки и историю из папки прежнего имени SkrinshoterLocal.
-        SettingsStore.MigrateLegacyFolder();
+        // Определяем портативный режим и при необходимости переносим старые настройки.
+        SettingsStore.Initialize();
 
         // Язык интерфейса: сначала по системе, затем по сохранённой настройке.
         Loc.Apply(0);
