@@ -49,7 +49,7 @@ private const int HotkeyRegion = 1;
         _tray = new NotifyIcon
         {
             Icon = AppIcon.Tray,
-            Text = "SnapNRec",
+            Text = "SnapNRec " + AppVersion,
             Visible = true,
             ContextMenuStrip = BuildMenu()
         };
@@ -143,6 +143,8 @@ menu.Items.Add(new ToolStripMenuItem(Loc.T("Скриншот области   ("
         menu.Items.Add(new ToolStripMenuItem(Loc.T("Папка с видео", "Videos folder"), null, (_, _) => Storage.RevealInExplorer(_settings.VideoFolder)));
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem(Loc.T("Настройки…", "Settings…"), null, (_, _) => OpenSettings()));
+        menu.Items.Add(new ToolStripMenuItem(Loc.T("О программе SnapNRec ", "About SnapNRec ") + AppVersion + "…", null, (_, _) => ShowAbout()));
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem(Loc.T("Выход", "Exit"), null, (_, _) =>
         {
             Cleanup();
@@ -150,6 +152,32 @@ menu.Items.Add(new ToolStripMenuItem(Loc.T("Скриншот области   ("
         }));
 
         return menu;
+    }
+
+    private static string AppVersion
+    {
+        get
+        {
+            Version? v = typeof(TrayApp).Assembly.GetName().Version;
+            return v != null && v.Build >= 0 ? $"{v.Major}.{v.Minor}.{v.Build}" : "";
+        }
+    }
+
+    private void ShowAbout()
+    {
+        string mode = SettingsStore.IsPortable
+            ? Loc.T("Режим: портативный (данные в папке Data рядом с программой)", "Mode: portable (data in the Data folder next to the app)")
+            : Loc.T("Режим: обычный (данные в %APPDATA%\\SnapNRec)", "Mode: standard (data in %APPDATA%\\SnapNRec)");
+        string text =
+            Loc.T("SnapNRec — скриншоты с разметкой, офлайн-распознавание текста (OCR), запись экрана со звуком.",
+                "SnapNRec — screenshots with annotations, offline OCR and screen recording with audio.") + "\n\n" +
+            Loc.T("Версия: ", "Version: ") + AppVersion + "\n" +
+            Loc.T("Лицензия: MIT (открытый код)", "License: MIT (open source)") + "\n" +
+            Loc.T("Автор: Alex (alex6236)", "Author: Alex (alex6236)") + "\n" +
+            Loc.T("Сайт: ", "Website: ") + "https://github.com/alex6236/SnapNRec" + "\n" +
+            Loc.T("Платформа: Windows 10/11, .NET Framework 4.8", "Platform: Windows 10/11, .NET Framework 4.8") + "\n" +
+            mode;
+        MessageBox.Show(text, Loc.T("О программе SnapNRec", "About SnapNRec"), MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private void UpdateMouseChord()
