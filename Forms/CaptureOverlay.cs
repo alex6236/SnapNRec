@@ -515,6 +515,36 @@ public sealed class CaptureOverlay : Form
         g.DrawEllipse(pen, inner);
     }
 
+    private static void DrawMoveHandle(Graphics g, Rectangle r, Color color)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        float cx = r.Left + r.Width / 2f;
+        float cy = r.Top + r.Height / 2f;
+        float arm = Math.Min(r.Width, r.Height) / 2f - 4.5f;
+        float head = Math.Max(2.5f, arm * 0.42f);
+        using var pen = new Pen(color, 1.6f)
+        {
+            StartCap = LineCap.Round,
+            EndCap = LineCap.Round,
+            LineJoin = LineJoin.Round
+        };
+        DrawMoveArrow(g, pen, cx, cy, 0f, -1f, arm, head);
+        DrawMoveArrow(g, pen, cx, cy, 0f, 1f, arm, head);
+        DrawMoveArrow(g, pen, cx, cy, -1f, 0f, arm, head);
+        DrawMoveArrow(g, pen, cx, cy, 1f, 0f, arm, head);
+    }
+
+    private static void DrawMoveArrow(Graphics g, Pen pen, float cx, float cy, float dx, float dy, float arm, float head)
+    {
+        float tx = cx + dx * arm;
+        float ty = cy + dy * arm;
+        float px = -dy;
+        float py = dx;
+        g.DrawLine(pen, cx, cy, tx, ty);
+        g.DrawLine(pen, tx, ty, tx - dx * head + px * head, ty - dy * head + py * head);
+        g.DrawLine(pen, tx, ty, tx - dx * head - px * head, ty - dy * head - py * head);
+    }
+
     private void DrawIcon(Graphics g, int id, Rectangle r, Color color)
     {
         if (id == IdUndo)
@@ -1402,15 +1432,13 @@ public sealed class CaptureOverlay : Form
 
         var grip = new Label
         {
-            Text = "✥",
+            Text = "",
             AutoSize = false,
-            Size = new Size(24, 22),
-            TextAlign = ContentAlignment.MiddleCenter,
+            Size = new Size(24, 24),
             BackColor = Color.FromArgb(10, 107, 208),
-            ForeColor = Color.White,
-            Font = new Font("Segoe UI Symbol", 12f),
             Cursor = Cursors.SizeAll
         };
+        grip.Paint += (_, e) => DrawMoveHandle(e.Graphics, grip.ClientRectangle, Color.White);
         grip.MouseDown += (_, e) =>
         {
             if (e.Button != MouseButtons.Left)
