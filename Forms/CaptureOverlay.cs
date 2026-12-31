@@ -52,23 +52,11 @@ public sealed class CaptureOverlay : Form
     private const int IdThinner = 21;
     private const int IdThicker = 22;
     private const int IdWidth = 23;
-    private const int IdColor0 = 30;
     private const int IdCopy = 100;
     private const int IdSave = 101;
     private const int IdClose = 102;
     private const int IdPrint = 103;
     private const int IdShare = 104;
-
-    private static readonly Color[] Palette =
-    {
-        Color.FromArgb(232, 60, 60),
-        Color.FromArgb(25, 25, 25),
-        Color.FromArgb(60, 175, 235),
-        Color.FromArgb(255, 150, 40),
-        Color.FromArgb(60, 195, 95),
-        Color.FromArgb(250, 210, 60),
-        Color.FromArgb(240, 240, 240)
-    };
 
     private static readonly Color BarBack = Color.FromArgb(38, 38, 38);
     private static readonly Color BarBorder = Color.FromArgb(75, 75, 75);
@@ -95,7 +83,7 @@ public sealed class CaptureOverlay : Form
     private Point _currentPoint;
 
     private ToolMode _tool = ToolMode.Arrow;
-    private Color _ink = Palette[0];
+    private Color _ink = Color.FromArgb(232, 60, 60);
     private int _thickness = 4;
 
     private Annotation? _pending;
@@ -124,7 +112,6 @@ public sealed class CaptureOverlay : Form
     private Rectangle _barRect;
     private int _barWidth;
     private ContextMenuStrip? _shareMenu;
-    private ContextMenuStrip? _colorMenu;
 
 
     public Rectangle SelectedRegion { get; private set; }
@@ -185,7 +172,6 @@ public sealed class CaptureOverlay : Form
         _buttonDefs.Add((IdThinner, Loc.T("Тоньше", "Thinner"), 24));
         _buttonDefs.Add((IdWidth, Loc.T("Толщина линии", "Line width"), 34));
         _buttonDefs.Add((IdThicker, Loc.T("Толще", "Thicker"), 24));
-        _buttonDefs.Add((IdColor0, Loc.T("Цвет (клик — выбрать)", "Color (click to choose)"), 38));
 
         _buttonDefs.Add((IdCopy, Loc.T("Копировать (Ctrl+C)", "Copy (Ctrl+C)"), BtnSize));
         _buttonDefs.Add((IdSave, Loc.T("Сохранить (Ctrl+S)", "Save (Ctrl+S)"), BtnSize));
@@ -206,7 +192,7 @@ public sealed class CaptureOverlay : Form
 
     private static bool HasSeparatorAfter(int id)
     {
-        return id == IdBlur || id == IdUndo || id == IdThicker || id == IdColor0;
+        return id == IdBlur || id == IdUndo || id == IdThicker;
     }
 
     private void LayoutToolbar()
@@ -462,15 +448,7 @@ public sealed class CaptureOverlay : Form
                 g.FillPath(brush, path);
             }
 
-            if (id == IdColor0)
-            {
-                DrawColorSwatch(g, new Rectangle(rect.X + 4, rect.Y, 22, rect.Height), _ink, true);
-                DrawGlyph(g, new Rectangle(rect.Right - 13, rect.Y, 11, rect.Height), "\uE76C", IconColor);
-            }
-            else
-            {
-                DrawIcon(g, id, rect, IconColor);
-            }
+            DrawIcon(g, id, rect, IconColor);
         }
     }
 
@@ -503,17 +481,6 @@ public sealed class CaptureOverlay : Form
         return path;
     }
 
-    private static void DrawColorSwatch(Graphics g, Rectangle r, Color color, bool active)
-    {
-        var inner = new Rectangle(r.X + 2, r.Y + 4, r.Width - 4, r.Height - 8);
-        using (var brush = new SolidBrush(color))
-        {
-            g.FillEllipse(brush, inner);
-        }
-
-        using var pen = new Pen(active ? Color.White : Color.FromArgb(110, 110, 110), active ? 2f : 1f);
-        g.DrawEllipse(pen, inner);
-    }
 
     private void DrawIcon(Graphics g, int id, Rectangle r, Color color)
     {
@@ -1114,78 +1081,7 @@ public sealed class CaptureOverlay : Form
             case IdClose:
                 Close();
                 break;
-            case IdColor0:
-                ShowColorMenu();
-                break;
         }
-    }
-
-    private void ShowColorMenu()
-    {
-        var menu = new ContextMenuStrip();
-        _colorMenu = menu;
-
-        for (int i = 0; i < Palette.Length; i++)
-        {
-            Color color = Palette[i];
-            var item = new ToolStripMenuItem(ColorName(i))
-            {
-                Image = CreateColorSwatch(color),
-                DisplayStyle = ToolStripItemDisplayStyle.ImageAndText,
-                Checked = _ink.ToArgb() == color.ToArgb()
-            };
-            item.Click += (_, _) =>
-            {
-                _ink = color;
-                if (_selected != null)
-                {
-                    _selected.Color = _ink;
-                }
-
-                Invalidate();
-            };
-            menu.Items.Add(item);
-        }
-
-        int index = _buttonDefs.FindIndex(b => b.Id == IdColor0);
-        Rectangle rect = index >= 0 && index < _buttonRects.Count ? _buttonRects[index] : _barRect;
-        int menuHeight = menu.PreferredSize.Height;
-        int menuWidth = menu.PreferredSize.Width;
-        int left = Math.Min(rect.Left, Math.Max(8, ClientSize.Width - menuWidth - 8));
-        int top = rect.Bottom + 4;
-        if (top + menuHeight > ClientSize.Height - 8)
-        {
-            top = Math.Max(8, rect.Top - menuHeight - 4);
-        }
-
-        menu.Show(this, new Point(left, top));
-    }
-
-    private static string ColorName(int index)
-    {
-        return index switch
-        {
-            0 => Loc.T("Красный", "Red"),
-            1 => Loc.T("Чёрный", "Black"),
-            2 => Loc.T("Синий", "Blue"),
-            3 => Loc.T("Оранжевый", "Orange"),
-            4 => Loc.T("Зелёный", "Green"),
-            5 => Loc.T("Жёлтый", "Yellow"),
-            6 => Loc.T("Белый", "White"),
-            _ => Loc.T("Цвет", "Color")
-        };
-    }
-
-    private static Bitmap CreateColorSwatch(Color color)
-    {
-        var bitmap = new Bitmap(20, 20);
-        using Graphics g = Graphics.FromImage(bitmap);
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        using var brush = new SolidBrush(color);
-        g.FillEllipse(brush, 2, 2, 16, 16);
-        using var pen = new Pen(Color.FromArgb(120, 120, 120), 1f);
-        g.DrawEllipse(pen, 2, 2, 16, 16);
-        return bitmap;
     }
 
     private void ApplyThicknessToSelected()
@@ -1710,7 +1606,6 @@ public sealed class CaptureOverlay : Form
     private void SelectAnnotation(Annotation item)
     {
         _selected = item;
-        _ink = item.Color;
         _thickness = Compat.Clamp(item.Thickness, 1, 16);
         Invalidate();
     }
@@ -2092,7 +1987,6 @@ public sealed class CaptureOverlay : Form
     {
         base.OnFormClosed(e);
         _shareMenu = null;
-        _colorMenu = null;
         _selectionBitmap?.Dispose();
         _selectionBitmap = null;
 
