@@ -1142,6 +1142,12 @@ public sealed class CaptureOverlay : Form
                     _selected.Color = _ink;
                 }
 
+                if (_textBox != null)
+                {
+                    _textBox.ForeColor = _ink;
+                    _textBox.BackColor = TextFieldBack(_ink);
+                }
+
                 Invalidate();
             };
             menu.Items.Add(item);
@@ -1186,6 +1192,12 @@ public sealed class CaptureOverlay : Form
         using var pen = new Pen(Color.FromArgb(120, 120, 120), 1f);
         g.DrawEllipse(pen, 2, 2, 16, 16);
         return bitmap;
+    }
+
+    private static Color TextFieldBack(Color ink)
+    {
+        float luminance = (0.299f * ink.R + 0.587f * ink.G + 0.114f * ink.B) / 255f;
+        return luminance > 0.55f ? Color.FromArgb(28, 28, 28) : Color.White;
     }
 
     private void ApplyThicknessToSelected()
@@ -1328,8 +1340,7 @@ public sealed class CaptureOverlay : Form
     {
         CommitText();
 
-        float luminance = (0.299f * _ink.R + 0.587f * _ink.G + 0.114f * _ink.B) / 255f;
-        Color fieldBack = luminance > 0.55f ? Color.FromArgb(28, 28, 28) : Color.White;
+        Color fieldBack = TextFieldBack(_ink);
 
         var box = new TextBox
         {
