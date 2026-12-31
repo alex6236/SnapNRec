@@ -75,6 +75,103 @@ public static class SettingsStore
         ? Path.Combine(Dir, "Videos")
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyVideos), Loc.T("Скриншоты", "Screenshots"));
 
+    private static string PortableRoot => Path.GetDirectoryName(Dir) ?? "";
+
+    /// <summary>Разворачивает сохранённый путь: относительный — от папки программы, абсолютный — как есть.</summary>
+    internal static string ExpandPath(string? stored)
+    {
+        if (string.IsNullOrWhiteSpace(stored))
+        {
+            return "";
+        }
+
+        string value = stored.Trim();
+        try
+        {
+            if (IsPortable && !Path.IsPathRooted(value))
+            {
+                return Path.GetFullPath(Path.Combine(PortableRoot, value));
+            }
+
+            return Path.GetFullPath(value);
+        }
+        catch
+        {
+            return value;
+        }
+    }
+
+    /// <summary>Для хранения в портативном режиме путь внутри папки программы записывается относительно неё.</summary>
+    internal static string CompactPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return "";
+        }
+
+        try
+        {
+            if (IsPortable)
+            {
+                string root = PortableRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                string full = Path.GetFullPath(path.Trim());
+                if (full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                {
+                    return full.Substring(root.Length + 1);
+                }
+            }
+
+            return path.Trim();
+        }
+        catch
+        {
+            return path.Trim();
+        }
+    }
+
+    internal static bool IsInsidePortableRoot(string? path)
+    {
+        if (!IsPortable || string.IsNullOrWhiteSpace(path))
+        {
+            return false;
+        }
+
+        try
+        {
+            string root = PortableRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            return Path.GetFullPath(path).StartsWith(root, StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static string ResolveStoredFolder(string? stored, bool video)
+    {
+        if (string.IsNullOrWhiteSpace(stored))
+        {
+            return "";
+        }
+
+        string expanded = ExpandPath(stored);
+        if (!IsPortable)
+        {
+            return expanded;
+        }
+
+        // Старые версии сохраняли абсолютный путь вида <старая папка>\Data\Screenshots.
+        // При переносе папки подставляем актуальную папку рядом с программой.
+        string normalized = expanded.Replace('/', '\\');
+        string suffix = video ? "\\data\\videos" : "\\data\\screenshots";
+        if (normalized.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+        {
+            return video ? DefaultVideoFolder : DefaultScreenshotFolder;
+        }
+
+        return expanded;
+    }
+
     /// <summary>Определяет портативный режим по файлу-маркеру рядом с exe и переносит старые данные.</summary>
     public static void Initialize()
     {
@@ -148,8 +245,8 @@ public static class SettingsStore
                 {
                     var loaded = new AppSettings
                     {
-                        ScreenshotFolder = MiniJson.GetString(map, "ScreenshotFolder", "") ?? "",
-                        VideoFolder = MiniJson.GetString(map, "VideoFolder", "") ?? "",
+                        ScreenshotFolder = ResolveStoredFolder(MiniJson.GetString(map, "ScreenshotFolder", ""), false),
+                        VideoFolder = ResolveStoredFolder(MiniJson.GetString(map, "VideoFolder", ""), true),
                         HotkeyRegion = MiniJson.GetString(map, "HotkeyRegion", "") ?? "",
                         HotkeyActiveWindow = MiniJson.GetString(map, "HotkeyActiveWindow", "") ?? "",
                         HotkeyFullScreen = MiniJson.GetString(map, "HotkeyFullScreen", "") ?? "",
@@ -201,8 +298,8 @@ public static class SettingsStore
             Directory.CreateDirectory(Dir);
             var props = new List<KeyValuePair<string, object?>>
             {
-                new("ScreenshotFolder", settings.ScreenshotFolder),
-                new("VideoFolder", settings.VideoFolder),
+                new("ScreenshotFolder", CompactPath(settings.ScreenshotFolder)),
+                new("VideoFolder", CompactPath(settings.VideoFolder)),
                 new("HotkeyRegion", settings.HotkeyRegion),
                 new("HotkeyActiveWindow", settings.HotkeyActiveWindow),
                 new("HotkeyFullScreen", settings.HotkeyFullScreen),

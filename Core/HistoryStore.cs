@@ -145,8 +145,8 @@ public static class HistoryStore
                             continue;
                         }
 
-                        string path = MiniJson.GetString(map, "Path") ?? "";
-                        if (string.IsNullOrWhiteSpace(path))
+                        string storedPath = MiniJson.GetString(map, "Path") ?? "";
+                        if (string.IsNullOrWhiteSpace(storedPath))
                         {
                             continue;
                         }
@@ -158,7 +158,7 @@ public static class HistoryStore
                             DateTime.TryParse(when, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out savedAt);
                         }
 
-                        entries.Add(new HistoryEntry { Path = path, SavedAt = savedAt });
+                        entries.Add(new HistoryEntry { Path = ResolveEntryPath(storedPath), SavedAt = savedAt });
                     }
 
                     return entries;
@@ -182,7 +182,7 @@ public static class HistoryStore
             {
                 items.Add(new[]
                 {
-                    new KeyValuePair<string, object?>("Path", entry.Path),
+                    new KeyValuePair<string, object?>("Path", SettingsStore.CompactPath(entry.Path)),
                     new KeyValuePair<string, object?>("SavedAt", entry.SavedAt)
                 });
             }
@@ -193,6 +193,40 @@ public static class HistoryStore
         catch
         {
         }
+    }
+
+    /// <summary>Разворачивает сохранённый в истории путь; после переноса портативной папки ищет файл по имени.</summary>
+    private static string ResolveEntryPath(string stored)
+    {
+        string expanded = SettingsStore.ExpandPath(stored);
+        if (!SettingsStore.IsPortable)
+        {
+            return SafeFullPath(expanded);
+        }
+
+        if (!File.Exists(expanded) || !SettingsStore.IsInsidePortableRoot(expanded))
+        {
+            string name = Path.GetFileName(expanded);
+            if (!string.IsNullOrEmpty(name))
+            {
+                foreach (string folder in new[] { SettingsStore.DefaultScreenshotFolder, SettingsStore.DefaultVideoFolder })
+                {
+                    try
+                    {
+                        string candidate = Path.Combine(folder, name);
+                        if (File.Exists(candidate))
+                        {
+                            return SafeFullPath(candidate);
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+        }
+
+        return SafeFullPath(expanded);
     }
 
     private static string SafeFullPath(string path)

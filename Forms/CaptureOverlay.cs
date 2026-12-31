@@ -100,6 +100,10 @@ public sealed class CaptureOverlay : Form
     private Annotation? _pending;
     private Point _annotationStart;
     private TextBox? _textBox;
+    private Label? _textSaveButton;
+    private bool _movingTextBox;
+    private Point _textDragStart;
+    private Point _textBoxStartLocation;
 
     private bool _movingSelection;
     private Point _moveStart;
@@ -948,6 +952,17 @@ public sealed class CaptureOverlay : Form
                 PrintResult();
                 e.Handled = true;
             }
+            else if (_textBox == null && _selected != null &&
+                     (e.KeyCode == Keys.Left || e.KeyCode == Keys.Right || e.KeyCode == Keys.Up || e.KeyCode == Keys.Down))
+            {
+                int step = e.Shift ? 10 : 1;
+                int dx = e.KeyCode == Keys.Left ? -step : e.KeyCode == Keys.Right ? step : 0;
+                int dy = e.KeyCode == Keys.Up ? -step : e.KeyCode == Keys.Down ? step : 0;
+                _selected.Move(dx, dy);
+                Invalidate();
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+            }
             else if ((e.KeyCode == Keys.Delete || e.KeyCode == Keys.Back) && _textBox == null)
             {
                 DeleteSelected();
@@ -1238,7 +1253,6 @@ public sealed class CaptureOverlay : Form
     {
         CommitText();
 
-        int width = Math.Min(280, Math.Max(120, _selection.Right - point.X));
         float luminance = (0.299f * _ink.R + 0.587f * _ink.G + 0.114f * _ink.B) / 255f;
         Color fieldBack = luminance > 0.55f ? Color.FromArgb(28, 28, 28) : Color.White;
 
@@ -1249,7 +1263,9 @@ public sealed class CaptureOverlay : Form
             BackColor = fieldBack,
             BorderStyle = BorderStyle.FixedSingle,
             Multiline = true,
-            Width = width,
+            AcceptsReturn = true,
+            WordWrap = true,
+            Width = 160,
             Height = 30,
             Location = point
         };
@@ -1257,20 +1273,189 @@ public sealed class CaptureOverlay : Form
         _textBox = box;
         box.KeyDown += (_, e) =>
         {
-            if (e.KeyCode == Keys.Enter && !e.Shift)
+            if (e.KeyCode == Keys.Enter && e.Control)
             {
                 e.SuppressKeyPress = true;
                 CommitText();
             }
             else if (e.KeyCode == Keys.Escape)
             {
+                e.SuppressKeyPress = true;
                 CancelText();
+            }
+            else if (e.Control && (e.KeyCode == Keys.Left || e.KeyCode == Keys.Right || e.KeyCode == Keys.Up || e.KeyCode == Keys.Down))
+            {
+                int step = e.Shift ? 10 : 1;
+                int dx = e.KeyCode == Keys.Left ? -step : e.KeyCode == Keys.Right ? step : 0;
+                int dy = e.KeyCode == Keys.Up ? -step : e.KeyCode == Keys.Down ? step : 0;
+                SetTextBoxLocation(box, box.Left + dx, box.Top + dy);
+                e.SuppressKeyPress = true;
             }
         };
         box.LostFocus += (_, _) => CommitText();
+        box.TextChanged += (_, _) => ResizeTextBox(box);
+        box.MouseDown += (_, e) => BeginTextBoxDrag(box, e);
+        box.MouseMove += (_, e) => DragTextBox(box, e);
+        box.MouseUp += (_, _) => EndTextBoxDrag(box);
+
+        var save = new Label
+        {
+            Text = Loc.T("Сохранить", "Save"),
+            AutoSize = false,
+            Size = new Size(96, 28),
+            TextAlign = ContentAlignment.MiddleCenter,
+            BackColor = Color.FromArgb(10, 107, 208),
+            ForeColor = Color.White,
+            Font = new Font("Segoe UI", 9f),
+            Cursor = Cursors.Hand
+        };
+        save.Click += (_, _) => CommitText();
+        save.MouseEnter += (_, _) => save.BackColor = Color.FromArgb(20, 125, 235);
+        save.MouseLeave += (_, _) => save.BackColor = Color.FromArgb(10, 107, 208);
+        _textSaveButton = save;
+
+        _tip.SetToolTip(box, Loc.T(
+            "Enter — новая строка, Ctrl+Enter или «Сохранить» — вставить текст, Esc — отмена, Ctrl+мышь или перетаскивание за рамку — подвинуть поле",
+            "Enter — new line, Ctrl+Enter or Save — finish, Esc — cancel, Ctrl+mouse or drag by border — move"));
+        _tip.SetToolTip(save, Loc.T("Вставить текст (Ctrl+Enter)", "Finish text (Ctrl+Enter)"));
 
         Controls.Add(box);
+        Controls.Add(save);
+        ResizeTextBox(box);
         box.Focus();
+    }
+
+    private void ResizeTextBox(TextBox box)
+    {
+        if (!ReferenceEquals(box, _textBox) || _selection.Width < 1 || _selection.Height < 1)
+        {
+            return;
+        }
+
+        string text = box.Text ?? "";
+        int maxWidth = Math.Min(Math.Max(60, _selection.Width - 8), 700);
+        int minWidth = Math.Min(140, maxWidth);
+        int width = minWidth;
+        if (text.Length > 0)
+        {
+            int longest = 0;
+            foreach (string line in text.Replace("\r", "").Split('\n'))
+            {
+                string sample = line.Length == 0 ? " " : line;
+                Size lineSize = TextRenderer.MeasureText(sample, box.Font, new Size(int.MaxValue, int.MaxValue), TextFormatFlags.NoPadding);
+                longest = Math.Max(longest, lineSize.Width);
+            }
+
+            width = Compat.Clamp(longest + 16, minWidth, maxWidth);
+        }
+
+        int maxHeight = Math.Max(30, _selection.Height - 8);
+        Size textSize = TextRenderer.MeasureText(
+            text.Length == 0 ? " " : text,
+            box.Font,
+            new Size(Math.Max(10, width - 10), int.MaxValue),
+            TextFormatFlags.WordBreak | TextFormatFlags.NoPadding);
+        int height = Math.Min(Math.Max(30, textSize.Height + 12), maxHeight);
+
+        Point location = box.Location;
+        box.Size = new Size(width, height);
+        SetTextBoxLocation(box, location.X, location.Y);
+    }
+
+    private void SetTextBoxLocation(TextBox box, int left, int top)
+    {
+        int maxLeft = Math.Max(_selection.Left, _selection.Right - box.Width);
+        int maxTop = Math.Max(_selection.Top, _selection.Bottom - box.Height);
+        left = Math.Min(Math.Max(left, _selection.Left), maxLeft);
+        top = Math.Min(Math.Max(top, _selection.Top), maxTop);
+        var target = new Point(left, top);
+        if (box.Location != target)
+        {
+            box.Location = target;
+        }
+
+        PositionTextSaveButton();
+    }
+
+    private void PositionTextSaveButton()
+    {
+        if (_textBox == null || _textSaveButton == null)
+        {
+            return;
+        }
+
+        int width = _textSaveButton.Width;
+        int height = _textSaveButton.Height;
+        int left = _textBox.Right - width;
+        int top = _textBox.Bottom + 6;
+        if (top + height > _selection.Bottom - 4)
+        {
+            top = _textBox.Top - height - 6;
+        }
+
+        int minLeft = _selection.Left + 4;
+        int maxLeft = Math.Max(minLeft, _selection.Right - width - 4);
+        int minTop = _selection.Top + 4;
+        int maxTop = Math.Max(minTop, _selection.Bottom - height - 4);
+        _textSaveButton.Location = new Point(
+            Math.Min(Math.Max(left, minLeft), maxLeft),
+            Math.Min(Math.Max(top, minTop), maxTop));
+    }
+
+    private void BeginTextBoxDrag(TextBox box, MouseEventArgs e)
+    {
+        bool nearBorder = e.Location.X <= 4 || e.Location.Y <= 4 ||
+                          e.Location.X >= box.ClientSize.Width - 4 ||
+                          e.Location.Y >= box.ClientSize.Height - 4;
+        bool withModifier = (ModifierKeys & Keys.Control) != 0;
+        if (e.Button != MouseButtons.Left || (!nearBorder && !withModifier))
+        {
+            return;
+        }
+
+        _movingTextBox = true;
+        _textDragStart = e.Location;
+        _textBoxStartLocation = box.Location;
+        box.Capture = true;
+        box.Cursor = Cursors.SizeAll;
+    }
+
+    private void DragTextBox(TextBox box, MouseEventArgs e)
+    {
+        if (!_movingTextBox)
+        {
+            return;
+        }
+
+        SetTextBoxLocation(
+            box,
+            _textBoxStartLocation.X + e.X - _textDragStart.X,
+            _textBoxStartLocation.Y + e.Y - _textDragStart.Y);
+    }
+
+    private void EndTextBoxDrag(TextBox box)
+    {
+        if (!_movingTextBox)
+        {
+            return;
+        }
+
+        _movingTextBox = false;
+        box.Capture = false;
+        box.Cursor = Cursors.IBeam;
+    }
+
+    private void RemoveTextSaveButton()
+    {
+        if (_textSaveButton == null)
+        {
+            return;
+        }
+
+        Label button = _textSaveButton;
+        _textSaveButton = null;
+        Controls.Remove(button);
+        button.Dispose();
     }
 
     private void CommitText()
@@ -1282,6 +1467,8 @@ public sealed class CaptureOverlay : Form
 
         TextBox box = _textBox;
         _textBox = null;
+        _movingTextBox = false;
+        RemoveTextSaveButton();
 
         string text = box.Text;
         Point local = new(box.Left - _selection.X, box.Top - _selection.Y);
@@ -1290,14 +1477,16 @@ public sealed class CaptureOverlay : Form
 
         if (!string.IsNullOrWhiteSpace(text))
         {
-            _items.Add(new TextAnnotation
+            var annotation = new TextAnnotation
             {
                 Location = local,
                 Text = text.Trim(),
                 Size = 22f,
                 Color = _ink,
                 Thickness = _thickness
-            });
+            };
+            _items.Add(annotation);
+            _selected = annotation;
         }
 
         _tool = ToolMode.Arrow;
@@ -1313,6 +1502,8 @@ public sealed class CaptureOverlay : Form
 
         TextBox box = _textBox;
         _textBox = null;
+        _movingTextBox = false;
+        RemoveTextSaveButton();
         Controls.Remove(box);
         box.Dispose();
         _tool = ToolMode.Arrow;
