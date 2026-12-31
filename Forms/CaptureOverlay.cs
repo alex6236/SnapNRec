@@ -1656,7 +1656,6 @@ public sealed class CaptureOverlay : Form
                 Thickness = _thickness
             };
             _items.Add(annotation);
-            _selected = annotation;
         }
 
         _tool = ToolMode.Arrow;
