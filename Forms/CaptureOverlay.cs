@@ -180,7 +180,7 @@ public sealed class CaptureOverlay : Form
         _buttonDefs.Add((IdText, Loc.T("Текст", "Text"), BtnSize));
         _buttonDefs.Add((IdNumber, Loc.T("Номера: клик ставит 1, 2, 3…", "Numbers: click puts 1, 2, 3…"), BtnSize));
         _buttonDefs.Add((IdOcr, Loc.T("Распознать текст (OCR)", "Recognize text (OCR)"), BtnSize));
-        _buttonDefs.Add((IdBlur, Loc.T("Мозаика", "Pixelate"), BtnSize));
+        _buttonDefs.Add((IdBlur, Loc.T("Размытие", "Blur"), BtnSize));
         _buttonDefs.Add((IdUndo, Loc.T("Отменить (Ctrl+Z)", "Undo (Ctrl+Z)"), BtnSize));
         _buttonDefs.Add((IdThinner, Loc.T("Тоньше", "Thinner"), 24));
         _buttonDefs.Add((IdWidth, Loc.T("Толщина линии", "Line width"), 34));
