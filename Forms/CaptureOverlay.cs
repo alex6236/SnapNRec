@@ -1652,7 +1652,7 @@ public sealed class CaptureOverlay : Form
                 Location = local,
                 Text = text.Trim(),
                 Size = 22f,
-                Color = _ink,
+                Color = box.ForeColor,
                 Thickness = _thickness
             };
             _items.Add(annotation);
