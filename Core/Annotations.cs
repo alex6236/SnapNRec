@@ -312,7 +312,6 @@ public sealed class TextAnnotation : Annotation
 
         using var font = new Font("Segoe UI", Size, FontStyle.Bold, GraphicsUnit.Pixel);
         using var brush = new SolidBrush(Color);
-        using var shadow = new SolidBrush(Color.FromArgb(150, 0, 0, 0));
 
         string[] lines = Text.Replace("\r\n", "\n").Split('\n');
         float lineHeight = font.GetHeight(g);
@@ -320,7 +319,6 @@ public sealed class TextAnnotation : Annotation
 
         foreach (string line in lines)
         {
-            g.DrawString(line, font, shadow, Location.X + 2, y + 2);
             g.DrawString(line, font, brush, Location.X, y);
             y += lineHeight;
         }
