@@ -85,7 +85,7 @@ public static class SettingsStore
             return "";
         }
 
-        string value = stored.Trim();
+        string value = stored!.Trim();
         try
         {
             if (IsPortable && !Path.IsPathRooted(value))
@@ -109,23 +109,24 @@ public static class SettingsStore
             return "";
         }
 
+        string value = path!;
         try
         {
             if (IsPortable)
             {
                 string root = PortableRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-                string full = Path.GetFullPath(path.Trim());
+                string full = Path.GetFullPath(value.Trim());
                 if (full.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
                 {
                     return full.Substring(root.Length + 1);
                 }
             }
 
-            return path.Trim();
+            return value.Trim();
         }
         catch
         {
-            return path.Trim();
+            return value.Trim();
         }
     }
 
