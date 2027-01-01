@@ -10,9 +10,11 @@ internal static class Program
         // Определяем портативный режим и при необходимости переносим старые настройки.
         SettingsStore.Initialize();
 
-        // Язык интерфейса: сначала по системе, затем по сохранённой настройке.
+        // Язык и размер шрифта интерфейса берём из сохранённых настроек.
+        AppSettings startupSettings = SettingsStore.Load();
         Loc.Apply(0);
-        Loc.Apply(SettingsStore.Load().Language);
+        Loc.Apply(startupSettings.Language);
+        UiFonts.Configure(startupSettings.UiFontSize);
 
         // Масштабирование PerMonitorV2 включается манифестом приложения (app.manifest).
         Application.EnableVisualStyles();

@@ -25,6 +25,7 @@ public sealed class SettingsForm : Form
     private FlowLayoutPanel _navStack = null!;
     private Label _titleLabel = null!;
     private Panel _footer = null!;
+    private Label? _fontLabel;
 
     private readonly FluentField _shotFolder = new();
     private readonly FluentField _videoFolder = new();
@@ -55,32 +56,43 @@ public sealed class SettingsForm : Form
     private readonly NumericUpDown _maxMinutes = new();
     private readonly ComboBox _qualityCombo = new();
     private readonly ComboBox _languageCombo = new();
+    private readonly NumericUpDown _fontSizeBox = new();
     private readonly ComboBox _micCombo = new();
-    private readonly FluentButton _micRefresh = new() { Text = Loc.T("Обновить", "Refresh"), Width = 96 };
-    private readonly FluentButton _micTest = new() { Text = Loc.T("Проверить", "Test"), Width = 96 };
+    private readonly FluentButton _micRefresh = new() { Text = Loc.T("Обновить", "Refresh"), Width = UiFonts.S(96) };
+    private readonly FluentButton _micTest = new() { Text = Loc.T("Проверить", "Test"), Width = UiFonts.S(96) };
     private readonly Label _micStatus = new() { Text = "", AutoSize = true, ForeColor = Color.FromArgb(170, 170, 170) };
 
     private readonly List<NavItem> _navItems = new();
     private readonly List<Panel> _pages = new();
     private readonly Panel _content = new();
+    private readonly System.Windows.Forms.Timer _fontPreviewTimer = new() { Interval = 300 };
+    private readonly int _startPage;
+    private readonly bool _focusFontOnShow;
 
     public AppSettings Result { get; }
+    public bool PreviewRequested { get; private set; }
+    public int CurrentPage { get; private set; }
 
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
-    public SettingsForm(AppSettings settings)
+    public SettingsForm(AppSettings settings, int startPage = 0, bool focusFontField = false)
     {
         Result = settings.Clone();
+        _startPage = startPage;
+        _focusFontOnShow = focusFontField;
 
         Text = Loc.T("Настройки", "Settings");
         Icon = AppIcon.Window;
         StartPosition = FormStartPosition.CenterParent;
-        ClientSize = new Size(960, 660);
-        MinimumSize = new Size(820, 580);
+        Rectangle work = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
+        int maxW = Math.Max(560, work.Width - 40);
+        int maxH = Math.Max(420, work.Height - 60);
+        ClientSize = new Size(Math.Min(UiFonts.S(960), maxW), Math.Min(UiFonts.S(660), maxH));
+        MinimumSize = new Size(Math.Min(UiFonts.S(820), maxW), Math.Min(UiFonts.S(580), maxH));
         BackColor = WindowBg;
         ForeColor = TextColor;
-        Font = new Font("Segoe UI", 9f);
+        Font = UiFonts.Base();
         AutoScaleMode = AutoScaleMode.None;
         FormBorderStyle = FormBorderStyle.Sizable;
 
@@ -96,11 +108,15 @@ public sealed class SettingsForm : Form
             ApplyTheme();
         };
 
+        _fontSizeBox.ValueChanged += (_, _) => ScheduleFontPreview();
+        _fontSizeBox.TextChanged += (_, _) => ScheduleFontPreview();
+        _fontPreviewTimer.Tick += (_, _) => ApplyFontPreview();
+
         _micRefresh.Click += async (_, _) => await LoadMicrophonesAsync();
         _micTest.Click += async (_, _) => await TestMicrophoneAsync();
 
         ApplyTheme();
-        SelectPage(0);
+        SelectPage(Math.Min(_pages.Count - 1, Math.Max(0, _startPage)));
     }
 
     private void BuildHeader()
@@ -108,7 +124,7 @@ public sealed class SettingsForm : Form
         _sidebar = new Panel
         {
             Dock = DockStyle.Left,
-            Width = 220,
+            Width = UiFonts.S(220),
             BackColor = WindowBg
         };
 
@@ -124,13 +140,13 @@ public sealed class SettingsForm : Form
         _titleLabel = new Label
         {
             Text = Loc.T("Настройки", "Settings"),
-            Font = new Font("Segoe UI Semibold", 13f),
+            Font = UiFonts.Semibold(13f),
             ForeColor = TextColor,
-            Height = 58,
-            Width = 214,
+            Height = UiFonts.S(58),
+            Width = UiFonts.S(214),
             TextAlign = ContentAlignment.MiddleLeft,
-            Padding = new Padding(18, 0, 0, 0),
-            Margin = new Padding(0, 0, 0, 6)
+            Padding = new Padding(UiFonts.S(18), 0, 0, 0),
+            Margin = new Padding(0, 0, 0, UiFonts.S(6))
         };
         _textLabels.Add(_titleLabel);
 
@@ -140,7 +156,7 @@ public sealed class SettingsForm : Form
         for (int i = 0; i < names.Length; i++)
         {
             int index = i;
-            var item = new NavItem(names[i]) { Width = 214, Margin = new Padding(0, 0, 0, 2) };
+            var item = new NavItem(names[i]) { Width = UiFonts.S(214), Margin = new Padding(0, 0, 0, UiFonts.S(2)) };
             item.Click += (_, _) => SelectPage(index);
             _navItems.Add(item);
             _navStack.Controls.Add(item);
@@ -175,24 +191,63 @@ public sealed class SettingsForm : Form
         _footer = new Panel
         {
             Dock = DockStyle.Bottom,
-            Height = 64,
+            Height = UiFonts.S(64),
             BackColor = WindowBg,
-            Padding = new Padding(0, 14, 20, 14)
+            Padding = new Padding(0, UiFonts.S(14), UiFonts.S(20), UiFonts.S(14))
         };
 
-        var save = new FluentButton { Text = Loc.T("Сохранить", "Save"), Width = 130, Accent = true, Dock = DockStyle.Right, Margin = new Padding(8, 0, 0, 0) };
+        var save = new FluentButton { Text = Loc.T("Сохранить", "Save"), Width = UiFonts.S(130), Accent = true, Dock = DockStyle.Right, Margin = new Padding(UiFonts.S(8), 0, 0, 0) };
         save.Click += (_, _) => SaveAndClose();
 
-        var cancel = new FluentButton { Text = Loc.T("Отмена", "Cancel"), Width = 110, Dock = DockStyle.Right };
+        var cancel = new FluentButton { Text = Loc.T("Отмена", "Cancel"), Width = UiFonts.S(110), Dock = DockStyle.Right };
         cancel.Click += (_, _) =>
         {
             DialogResult = DialogResult.Cancel;
             Close();
         };
 
+        _fontLabel = new Label
+        {
+            Text = Loc.T("Размер шрифта", "Font size"),
+            AutoSize = true,
+            ForeColor = TextColor
+        };
+        _textLabels.Add(_fontLabel);
+
+        _fontSizeBox.Minimum = UiFonts.MinSize;
+        _fontSizeBox.Maximum = UiFonts.MaxSize;
+        _fontSizeBox.Width = UiFonts.S(90);
+        _fontSizeBox.Font = UiFonts.Base();
+        _fontSizeBox.BackColor = Color.FromArgb(43, 43, 43);
+        _fontSizeBox.ForeColor = TextColor;
+        _fontSizeBox.BorderStyle = BorderStyle.FixedSingle;
+
+        _footer.Controls.Add(_fontLabel);
+        _footer.Controls.Add(_fontSizeBox);
+        _footer.Resize += (_, _) => LayoutFooterFont();
+        _footer.Layout += (_, _) => LayoutFooterFont();
+
         _footer.Controls.Add(cancel);
         _footer.Controls.Add(save);
         Controls.Add(_footer);
+        LayoutFooterFont();
+    }
+
+    private void LayoutFooterFont()
+    {
+        if (_fontLabel == null)
+        {
+            return;
+        }
+
+        int pad = UiFonts.S(20);
+        _fontSizeBox.Width = UiFonts.S(90);
+        _fontLabel.Location = new Point(
+            pad,
+            Math.Max(0, (_footer.ClientSize.Height - _fontLabel.Height) / 2));
+        _fontSizeBox.Location = new Point(
+            _fontLabel.Right + UiFonts.S(12),
+            Math.Max(0, (_footer.ClientSize.Height - _fontSizeBox.Height) / 2));
     }
 
     private Panel CreatePage()
@@ -215,10 +270,10 @@ public sealed class SettingsForm : Form
             Dock = DockStyle.Top,
             AutoSize = true,
             ColumnCount = 2,
-            Padding = new Padding(16, 4, 16, 16),
+            Padding = new Padding(UiFonts.S(16), UiFonts.S(4), UiFonts.S(16), UiFonts.S(16)),
             BackColor = WindowBg
         };
-        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
+        table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiFonts.S(260)));
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         _tables.Add(table);
         return table;
@@ -231,8 +286,8 @@ public sealed class SettingsForm : Form
             Text = text,
             AutoSize = true,
             ForeColor = AccentColor,
-            Font = new Font("Segoe UI Semibold", 9f),
-            Margin = new Padding(0, 18, 0, 6)
+            Font = UiFonts.Semibold(9f),
+            Margin = new Padding(0, UiFonts.S(18), 0, UiFonts.S(6))
         };
         _accentLabels.Add(label);
         table.Controls.Add(label);
@@ -246,11 +301,11 @@ public sealed class SettingsForm : Form
             Text = caption,
             AutoSize = true,
             ForeColor = TextColor,
-            Margin = new Padding(0, 12, 10, 8)
+            Margin = new Padding(0, UiFonts.S(12), UiFonts.S(10), UiFonts.S(8))
         };
         _textLabels.Add(label);
         control.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-        control.Margin = new Padding(0, 7, 0, 7);
+        control.Margin = new Padding(0, UiFonts.S(7), 0, UiFonts.S(7));
         table.Controls.Add(label);
         table.Controls.Add(control);
     }
@@ -262,12 +317,12 @@ public sealed class SettingsForm : Form
             Text = string.IsNullOrEmpty(hint) ? caption : caption + "\n" + hint,
             AutoSize = true,
             ForeColor = TextColor,
-            Margin = new Padding(0, 10, 10, 8)
+            Margin = new Padding(0, UiFonts.S(10), UiFonts.S(10), UiFonts.S(8))
         };
         _textLabels.Add(label);
 
         toggle.Anchor = AnchorStyles.Right;
-        toggle.Margin = new Padding(0, 12, 0, 8);
+        toggle.Margin = new Padding(0, UiFonts.S(12), 0, UiFonts.S(8));
         table.Controls.Add(label);
         table.Controls.Add(toggle);
     }
@@ -279,7 +334,7 @@ public sealed class SettingsForm : Form
             Text = text,
             AutoSize = true,
             ForeColor = MutedColor,
-            Margin = new Padding(0, 2, 0, 10)
+            Margin = new Padding(0, UiFonts.S(2), 0, UiFonts.S(10))
         };
         _mutedLabels.Add(label);
         table.Controls.Add(label);
@@ -291,10 +346,10 @@ public sealed class SettingsForm : Form
         var row = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Dock = DockStyle.Fill, BackColor = WindowBg };
         _tables.Add(row);
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
+        row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiFonts.S(100)));
         field.Dock = DockStyle.Fill;
 
-        var browse = new FluentButton { Text = Loc.T("Обзор…", "Browse…"), Dock = DockStyle.Fill, Margin = new Padding(6, 0, 0, 0), Height = 32 };
+        var browse = new FluentButton { Text = Loc.T("Обзор…", "Browse…"), Dock = DockStyle.Fill, Margin = new Padding(UiFonts.S(6), 0, 0, 0), Height = UiFonts.S(32) };
         browse.Click += (_, _) =>
         {
             using var dialog = new FolderBrowserDialog { SelectedPath = field.Value };
@@ -329,7 +384,7 @@ public sealed class SettingsForm : Form
             AddToggleRow(table, Loc.T("Запускать при входе в Windows", "Run at Windows startup"), "", _autoStart);
         }
 
-        _languageCombo.Width = 220;
+        _languageCombo.Width = UiFonts.S(220);
         _languageCombo.DropDownStyle = ComboBoxStyle.DropDownList;
         _languageCombo.FlatStyle = FlatStyle.Flat;
         _languageCombo.BackColor = Color.FromArgb(43, 43, 43);
@@ -371,19 +426,22 @@ public sealed class SettingsForm : Form
 
         _fps.Minimum = 5;
         _fps.Maximum = 60;
-        _fps.Width = 70;
+        _fps.Width = UiFonts.S(70);
+        _fps.Font = UiFonts.Base();
         _fps.BackColor = Color.FromArgb(43, 43, 43);
         _fps.ForeColor = TextColor;
         _fps.BorderStyle = BorderStyle.FixedSingle;
 
         _maxMinutes.Minimum = 0;
         _maxMinutes.Maximum = 1440;
-        _maxMinutes.Width = 70;
+        _maxMinutes.Width = UiFonts.S(70);
+        _maxMinutes.Font = UiFonts.Base();
         _maxMinutes.BackColor = Color.FromArgb(43, 43, 43);
         _maxMinutes.ForeColor = TextColor;
         _maxMinutes.BorderStyle = BorderStyle.FixedSingle;
 
-        _qualityCombo.Width = 300;
+        _qualityCombo.Width = UiFonts.S(300);
+        _qualityCombo.Font = UiFonts.Base();
         _qualityCombo.DropDownStyle = ComboBoxStyle.DropDownList;
         _qualityCombo.FlatStyle = FlatStyle.Flat;
         _qualityCombo.BackColor = Color.FromArgb(43, 43, 43);
@@ -396,7 +454,8 @@ public sealed class SettingsForm : Form
             Loc.T("Высокое — чёткий текст", "High — crisp text")
         });
 
-        _micCombo.Width = 300;
+        _micCombo.Width = UiFonts.S(300);
+        _micCombo.Font = UiFonts.Base();
         _micCombo.DropDownStyle = ComboBoxStyle.DropDownList;
         _micCombo.FlatStyle = FlatStyle.Flat;
         _micCombo.BackColor = Color.FromArgb(43, 43, 43);
@@ -416,13 +475,13 @@ public sealed class SettingsForm : Form
         };
         _tables.Add(micRow);
         micRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        micRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104));
-        micRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
-        micRow.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+        micRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiFonts.S(104)));
+        micRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, UiFonts.S(100)));
+        micRow.RowStyles.Add(new RowStyle(SizeType.Absolute, UiFonts.S(34)));
         _micCombo.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-        _micCombo.Margin = new Padding(0, 4, 6, 0);
+        _micCombo.Margin = new Padding(0, UiFonts.S(4), UiFonts.S(6), 0);
         _micRefresh.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-        _micRefresh.Margin = new Padding(0, 0, 6, 0);
+        _micRefresh.Margin = new Padding(0, 0, UiFonts.S(6), 0);
         _micTest.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         _micTest.Margin = new Padding(0);
         micRow.Controls.Add(_micCombo, 0, 0);
@@ -491,7 +550,8 @@ public sealed class SettingsForm : Form
     private void MakeThemedCombo(ComboBox combo)
     {
         combo.DrawMode = DrawMode.OwnerDrawFixed;
-        combo.ItemHeight = Math.Max(16, combo.Font.Height + 5);
+        combo.Font = UiFonts.Base();
+        combo.ItemHeight = Math.Max(UiFonts.S(16), combo.Font.Height + UiFonts.S(5));
         combo.DrawItem += ThemedComboDrawItem;
     }
 
@@ -583,6 +643,8 @@ public sealed class SettingsForm : Form
         _fps.ForeColor = comboFore;
         _maxMinutes.BackColor = comboBack;
         _maxMinutes.ForeColor = comboFore;
+        _fontSizeBox.BackColor = comboBack;
+        _fontSizeBox.ForeColor = comboFore;
 
         _micStatus.ForeColor = MutedColor;
 
@@ -624,6 +686,7 @@ public sealed class SettingsForm : Form
 
     private void SelectPage(int index)
     {
+        CurrentPage = index;
         for (int i = 0; i < _pages.Count; i++)
         {
             _pages[i].Visible = i == index;
@@ -635,6 +698,40 @@ public sealed class SettingsForm : Form
         }
     }
 
+    private int ReadFontSize()
+    {
+        string text = _fontSizeBox.Text.Trim();
+        int value;
+        if (!int.TryParse(text, out value))
+        {
+            value = (int)_fontSizeBox.Value;
+        }
+
+        return Math.Min(UiFonts.MaxSize, Math.Max(UiFonts.MinSize, value));
+    }
+
+    private void ScheduleFontPreview()
+    {
+        _fontPreviewTimer.Stop();
+        _fontPreviewTimer.Start();
+    }
+
+    private void ApplyFontPreview()
+    {
+        _fontPreviewTimer.Stop();
+        int size = ReadFontSize();
+        if (size == (int)Math.Round(UiFonts.Size))
+        {
+            return;
+        }
+
+        CaptureSettingsValues();
+        Result.UiFontSize = size;
+        PreviewRequested = true;
+        DialogResult = DialogResult.Cancel;
+        Close();
+    }
+
     private void LoadValues()
     {
         _shotFolder.Value = Result.ScreenshotFolder;
@@ -643,10 +740,10 @@ public sealed class SettingsForm : Form
         _hotkeyActive.Value = Result.HotkeyActiveWindow;
         _hotkeyFull.Value = Result.HotkeyFullScreen;
         _hotkeyVideo.Value = Result.HotkeyVideo;
-        _hotkeyRegion.Width = 320;
-        _hotkeyActive.Width = 320;
-        _hotkeyFull.Width = 320;
-        _hotkeyVideo.Width = 320;
+        _hotkeyRegion.Width = UiFonts.S(320);
+        _hotkeyActive.Width = UiFonts.S(320);
+        _hotkeyFull.Width = UiFonts.S(320);
+        _hotkeyVideo.Width = UiFonts.S(320);
 
         _copy.Checked = Result.CopyToClipboard;
         _shotCursor.Checked = Result.ShowCursorOnScreenshot;
@@ -670,6 +767,7 @@ public sealed class SettingsForm : Form
         _maxMinutes.Value = Math.Min(1440, Math.Max(0, Result.VideoMaxMinutes));
         _qualityCombo.SelectedIndex = Math.Min(2, Math.Max(0, Result.VideoQuality));
         _languageCombo.SelectedIndex = Math.Min(2, Math.Max(0, Result.Language));
+        _fontSizeBox.Value = Math.Min(UiFonts.MaxSize, Math.Max(UiFonts.MinSize, Result.UiFontSize));
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -681,7 +779,23 @@ public sealed class SettingsForm : Form
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
+        if (_focusFontOnShow && _pages.Count > 0)
+        {
+            BeginInvoke(new Action(() =>
+            {
+                _fontSizeBox.Focus();
+                _fontSizeBox.Select(0, _fontSizeBox.Text.Length);
+            }));
+        }
+
         _ = LoadMicrophonesAsync();
+    }
+
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        _fontPreviewTimer.Stop();
+        _fontPreviewTimer.Dispose();
+        base.OnFormClosed(e);
     }
 
     private async Task LoadMicrophonesAsync()
@@ -765,39 +879,7 @@ public sealed class SettingsForm : Form
             }
         }
 
-        Result.ScreenshotFolder = _shotFolder.Value.Trim();
-        Result.VideoFolder = _videoFolder.Value.Trim();
-        Result.HotkeyRegion = regionKey;
-        Result.HotkeyActiveWindow = activeKey;
-        Result.HotkeyFullScreen = fullKey;
-        Result.HotkeyVideo = videoKey;
-        Result.CopyToClipboard = _copy.Checked;
-        Result.ShowCursorOnScreenshot = _shotCursor.Checked;
-        Result.ShowToolbar = _toolbar.Checked;
-        Result.PlaySound = _sound.Checked;
-        Result.ShowNotifications = _notifications.Checked;
-        Result.AutoStart = !SettingsStore.IsPortable && _autoStart.Checked;
-        Result.AskSaveLocation = _askLocation.Checked;
-        Result.MouseChordShot = _mouseChord.Checked;
-        Result.RecordSystemAudio = _systemSound.Checked;
-        Result.RecordCursor = _cursor.Checked;
-        Result.RecordMicrophone = _mic.Checked;
-        Result.AudioCheckBeforeRecord = _audioCheck.Checked;
-        Result.ShareTelegram = _shareTelegram.Checked;
-        Result.ShareMax = _shareMax.Checked;
-        Result.ShareVk = _shareVk.Checked;
-        Result.ShareOnlyInstalled = _shareOnlyInstalled.Checked;
-        Result.DarkTheme = _darkTheme.Checked;
-        Result.VideoFps = (int)_fps.Value;
-        Result.VideoMaxMinutes = (int)_maxMinutes.Value;
-        Result.VideoQuality = _qualityCombo.SelectedIndex < 0 ? 1 : _qualityCombo.SelectedIndex;
-        Result.Language = _languageCombo.SelectedIndex < 0 ? 0 : _languageCombo.SelectedIndex;
-
-
-        if (_micCombo.SelectedItem != null)
-        {
-            Result.MicrophoneDevice = _micCombo.SelectedItem.ToString() ?? "";
-        }
+        CaptureSettingsValues();
 
         try
         {
@@ -819,6 +901,43 @@ public sealed class SettingsForm : Form
         SettingsStore.Save(Result);
         DialogResult = DialogResult.OK;
         Close();
+    }
+
+    private void CaptureSettingsValues()
+    {
+        Result.ScreenshotFolder = _shotFolder.Value.Trim();
+        Result.VideoFolder = _videoFolder.Value.Trim();
+        Result.HotkeyRegion = _hotkeyRegion.Value.Trim();
+        Result.HotkeyActiveWindow = _hotkeyActive.Value.Trim();
+        Result.HotkeyFullScreen = _hotkeyFull.Value.Trim();
+        Result.HotkeyVideo = _hotkeyVideo.Value.Trim();
+        Result.CopyToClipboard = _copy.Checked;
+        Result.ShowCursorOnScreenshot = _shotCursor.Checked;
+        Result.ShowToolbar = _toolbar.Checked;
+        Result.PlaySound = _sound.Checked;
+        Result.ShowNotifications = _notifications.Checked;
+        Result.AutoStart = !SettingsStore.IsPortable && _autoStart.Checked;
+        Result.AskSaveLocation = _askLocation.Checked;
+        Result.MouseChordShot = _mouseChord.Checked;
+        Result.RecordSystemAudio = _systemSound.Checked;
+        Result.RecordCursor = _cursor.Checked;
+        Result.RecordMicrophone = _mic.Checked;
+        Result.AudioCheckBeforeRecord = _audioCheck.Checked;
+        Result.ShareTelegram = _shareTelegram.Checked;
+        Result.ShareMax = _shareMax.Checked;
+        Result.ShareVk = _shareVk.Checked;
+        Result.ShareOnlyInstalled = _shareOnlyInstalled.Checked;
+        Result.DarkTheme = _darkTheme.Checked;
+        Result.VideoFps = (int)_fps.Value;
+        Result.VideoMaxMinutes = (int)_maxMinutes.Value;
+        Result.VideoQuality = _qualityCombo.SelectedIndex < 0 ? 1 : _qualityCombo.SelectedIndex;
+        Result.Language = _languageCombo.SelectedIndex < 0 ? 0 : _languageCombo.SelectedIndex;
+        Result.UiFontSize = ReadFontSize();
+
+        if (_micCombo.SelectedItem != null)
+        {
+            Result.MicrophoneDevice = _micCombo.SelectedItem.ToString() ?? "";
+        }
     }
 }
 

@@ -26,9 +26,9 @@ public sealed class AudioCheckForm : Form
         ShowInTaskbar = false;
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
-        ClientSize = new Size(440, 200);
+        ClientSize = new Size(UiFonts.S(440), UiFonts.S(200));
         BackColor = light ? Color.FromArgb(245, 245, 245) : Color.FromArgb(24, 24, 24);
-        Font = new Font("Segoe UI", 9f);
+        Font = UiFonts.Base();
         DoubleBuffered = true;
         KeyPreview = true;
 
@@ -36,13 +36,13 @@ public sealed class AudioCheckForm : Form
         {
             Text = Loc.T("Проверка звука перед записью", "Sound check before recording"),
             ForeColor = light ? Color.FromArgb(25, 25, 25) : Color.White,
-            Font = new Font("Segoe UI Semibold", 11f),
+            Font = UiFonts.Semibold(11f),
             AutoSize = true,
-            Location = new Point(16, 14)
+            Location = new Point(UiFonts.S(16), UiFonts.S(14))
         };
 
-        _levels.Location = new Point(12, 48);
-        _levels.Size = new Size(416, 72);
+        _levels.Location = new Point(UiFonts.S(12), UiFonts.S(48));
+        _levels.Size = new Size(UiFonts.S(416), UiFonts.S(72));
         _levels.Light = light;
         _levels.SystemEnabled = settings.RecordSystemAudio;
         _levels.MicrophoneEnabled = settings.RecordMicrophone;
@@ -50,17 +50,17 @@ public sealed class AudioCheckForm : Form
         _hint.Text = Loc.T("Убедитесь, что полоски двигаются, когда вы говорите или играет звук.", "Make sure the bars move when you speak or sound is playing.");
         _hint.ForeColor = light ? Color.FromArgb(105, 105, 105) : Color.FromArgb(170, 170, 170);
         _hint.AutoSize = false;
-        _hint.Location = new Point(16, 128);
-        _hint.Size = new Size(408, 20);
+        _hint.Location = new Point(UiFonts.S(16), UiFonts.S(128));
+        _hint.Size = new Size(UiFonts.S(408), UiFonts.S(20));
 
         var start = new FluentButton
         {
             Text = Loc.T("Начать запись", "Start recording"),
-            Width = 140,
-            Height = 34,
+            Width = UiFonts.S(140),
+            Height = UiFonts.S(34),
             Accent = true,
             Light = light,
-            Location = new Point(ClientSize.Width - 160, 154)
+            Location = new Point(ClientSize.Width - UiFonts.S(160), UiFonts.S(154))
         };
         start.Click += (_, _) =>
         {
@@ -71,10 +71,10 @@ public sealed class AudioCheckForm : Form
         var cancel = new FluentButton
         {
             Text = Loc.T("Отмена", "Cancel"),
-            Width = 96,
-            Height = 34,
+            Width = UiFonts.S(96),
+            Height = UiFonts.S(34),
             Light = light,
-            Location = new Point(ClientSize.Width - 270, 154)
+            Location = new Point(ClientSize.Width - UiFonts.S(270), UiFonts.S(154))
         };
         cancel.Click += (_, _) => Close();
 
@@ -85,7 +85,7 @@ public sealed class AudioCheckForm : Form
         Controls.Add(cancel);
 
         Rectangle work = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 800);
-        Location = new Point(work.Right - Width - 24, work.Bottom - Height - 24);
+        Location = new Point(work.Right - Width - UiFonts.S(24), work.Bottom - Height - UiFonts.S(24));
 
         _timer.Tick += (_, _) =>
         {

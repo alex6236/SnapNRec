@@ -121,7 +121,7 @@ public sealed class ToggleSwitch : Control, IThemedControl
     public ToggleSwitch()
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
-        Size = new Size(44, 24);
+        Size = new Size(UiFonts.S(44), UiFonts.S(24));
         Cursor = Cursors.Hand;
         BackColor = Color.Transparent;
     }
@@ -210,9 +210,9 @@ public sealed class FluentButton : Control, IThemedControl
     public FluentButton()
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-        Size = new Size(96, 34);
+        Size = new Size(UiFonts.S(96), UiFonts.S(34));
         Cursor = Cursors.Hand;
-        Font = new Font("Segoe UI", 9f);
+        Font = UiFonts.Base();
         BackColor = Color.FromArgb(43, 43, 43);
     }
 
@@ -311,13 +311,14 @@ public sealed class FluentField : Panel, IThemedControl
     public FluentField(string value = "")
     {
         BackColor = Color.FromArgb(43, 43, 43);
-        Padding = new Padding(8, 5, 8, 5);
-        Height = 32;
+        Padding = new Padding(UiFonts.S(8), UiFonts.S(5), UiFonts.S(8), UiFonts.S(5));
+        Height = UiFonts.S(32);
         Box = new TextBox
         {
             BorderStyle = BorderStyle.None,
             BackColor = Color.FromArgb(43, 43, 43),
             ForeColor = Color.FromArgb(242, 242, 242),
+            Font = UiFonts.Base(),
             Dock = DockStyle.Fill,
             Text = value
         };
@@ -372,10 +373,10 @@ public sealed class NavItem : Control, IThemedControl
     public NavItem(string text)
     {
         Text = text;
-        Height = 42;
+        Height = UiFonts.S(42);
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
         Cursor = Cursors.Hand;
-        Font = new Font("Segoe UI", 9.5f);
+        Font = UiFonts.Font(9.5f);
         BackColor = Color.FromArgb(32, 32, 32);
     }
 
@@ -432,10 +433,10 @@ public sealed class NavItem : Control, IThemedControl
         if (Selected)
         {
             using var accent = new SolidBrush(p.Accent);
-            g.FillRectangle(accent, 0, 8, 3, Height - 16);
+            g.FillRectangle(accent, 0, UiFonts.S(8), UiFonts.S(3), Height - UiFonts.S(16));
         }
 
-        TextRenderer.DrawText(g, Text, Font, new Rectangle(18, 0, Width - 24, Height),
+        TextRenderer.DrawText(g, Text, Font, new Rectangle(UiFonts.S(18), 0, Width - UiFonts.S(24), Height),
             Selected ? p.Text : p.NavText,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
@@ -452,9 +453,9 @@ public sealed class HotkeyBox : Control, IThemedControl
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint |
                  ControlStyles.ResizeRedraw | ControlStyles.Selectable | ControlStyles.StandardClick, true);
         TabStop = true;
-        Height = 32;
+        Height = UiFonts.S(32);
         Cursor = Cursors.Hand;
-        Font = new Font("Segoe UI", 9f);
+        Font = UiFonts.Base();
         BackColor = Color.FromArgb(43, 43, 43);
     }
 
@@ -671,7 +672,7 @@ public sealed class HotkeyBox : Control, IThemedControl
 
         Color color = _capturing ? p.Accent : IsEmpty ? p.HotkeyMuted : p.FieldText;
 
-        TextRenderer.DrawText(g, text, Font, new Rectangle(10, 0, Width - 16, Height), color,
+        TextRenderer.DrawText(g, text, Font, new Rectangle(UiFonts.S(10), 0, Width - UiFonts.S(16), Height), color,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 }

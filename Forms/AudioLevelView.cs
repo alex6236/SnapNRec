@@ -7,7 +7,7 @@ namespace Skrinshoter.Forms;
 
 public sealed class AudioLevelView : Control
 {
-    private readonly Font _smallFont = new("Segoe UI", 7.5f);
+    private readonly Font _smallFont;
     private float _systemLevel;
     private float _micLevel;
     private bool _light;
@@ -16,8 +16,9 @@ public sealed class AudioLevelView : Control
     {
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                  ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
-        Height = 72;
-        Font = new Font("Segoe UI", 9f);
+        Height = UiFonts.S(72);
+        Font = UiFonts.Base();
+        _smallFont = UiFonts.Font(7.5f);
         BackColor = Color.FromArgb(38, 38, 38);
     }
 
@@ -62,8 +63,8 @@ public sealed class AudioLevelView : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics;
-        DrawRow(g, 2, Loc.T("Звук компьютера", "Computer sound"), _systemLevel, SystemEnabled, SystemAvailable, false);
-        DrawRow(g, 36, Loc.T("Микрофон", "Microphone"), _micLevel, MicrophoneEnabled, MicrophoneAvailable, MicrophoneMuted);
+        DrawRow(g, UiFonts.S(2), Loc.T("Звук компьютера", "Computer sound"), _systemLevel, SystemEnabled, SystemAvailable, false);
+        DrawRow(g, UiFonts.S(36), Loc.T("Микрофон", "Microphone"), _micLevel, MicrophoneEnabled, MicrophoneAvailable, MicrophoneMuted);
     }
 
     private void DrawRow(Graphics g, int y, string name, float level, bool enabled, bool available, bool muted)
@@ -91,18 +92,18 @@ public sealed class AudioLevelView : Control
         Color nameWithStatusColor = light ? Color.FromArgb(40, 40, 40) : Color.FromArgb(230, 230, 230);
         if (status.Length > 0)
         {
-            TextRenderer.DrawText(g, name, Font, new Rectangle(4, y, 170, 18), nameWithStatusColor,
+            TextRenderer.DrawText(g, name, Font, new Rectangle(UiFonts.S(4), y, UiFonts.S(170), UiFonts.S(18)), nameWithStatusColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
-            TextRenderer.DrawText(g, status, _smallFont, new Rectangle(4, y + 17, 170, 14), statusColor,
+            TextRenderer.DrawText(g, status, _smallFont, new Rectangle(UiFonts.S(4), y + UiFonts.S(17), UiFonts.S(170), UiFonts.S(14)), statusColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         }
         else
         {
-            TextRenderer.DrawText(g, name, Font, new Rectangle(4, y, 170, 32), nameColor,
+            TextRenderer.DrawText(g, name, Font, new Rectangle(UiFonts.S(4), y, UiFonts.S(170), UiFonts.S(32)), nameColor,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
         }
 
-        var track = new Rectangle(180, y + 10, Math.Max(30, Width - 190), 12);
+        var track = new Rectangle(UiFonts.S(180), y + UiFonts.S(10), Math.Max(UiFonts.S(30), Width - UiFonts.S(190)), UiFonts.S(12));
         using (var back = new SolidBrush(light ? Color.FromArgb(210, 210, 210) : Color.FromArgb(62, 62, 62)))
         {
             g.FillRectangle(back, track);

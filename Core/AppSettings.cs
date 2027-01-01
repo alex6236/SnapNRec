@@ -46,6 +46,8 @@ public sealed class AppSettings
     public int HistoryView { get; set; } = 0;
     /// <summary>Тёмная тема. По умолчанию выключена — оформление светлое.</summary>
     public bool DarkTheme { get; set; } = false;
+    /// <summary>Размер шрифта интерфейса в пунктах (pt): от 9 до 16. По умолчанию 9.</summary>
+    public int UiFontSize { get; set; } = UiFonts.DefaultSize;
 
     public AppSettings Clone()
     {
@@ -277,7 +279,8 @@ public static class SettingsStore
                         ShareVk = MiniJson.GetBool(map, "ShareVk", true),
                         ShareOnlyInstalled = MiniJson.GetBool(map, "ShareOnlyInstalled", false),
                         HistoryView = MiniJson.GetInt(map, "HistoryView", 0),
-                        DarkTheme = MiniJson.GetBool(map, "DarkTheme", false)
+                        DarkTheme = MiniJson.GetBool(map, "DarkTheme", false),
+                        UiFontSize = MiniJson.GetInt(map, "UiFontSize", UiFonts.DefaultSize)
                     };
                     Normalize(loaded);
                     return loaded;
@@ -331,7 +334,8 @@ public static class SettingsStore
                 new("ShareVk", settings.ShareVk),
                 new("ShareOnlyInstalled", settings.ShareOnlyInstalled),
                 new("HistoryView", settings.HistoryView),
-                new("DarkTheme", settings.DarkTheme)
+                new("DarkTheme", settings.DarkTheme),
+                new("UiFontSize", settings.UiFontSize)
             };
             File.WriteAllText(FilePath, MiniJson.SerializeObject(props));
         }
@@ -365,6 +369,8 @@ public static class SettingsStore
         if (s.Language > 2) s.Language = 2;
         if (s.HistoryView < 0) s.HistoryView = 0;
         if (s.HistoryView > 1) s.HistoryView = 1;
+        if (s.UiFontSize < UiFonts.MinSize) s.UiFontSize = UiFonts.MinSize;
+        if (s.UiFontSize > UiFonts.MaxSize) s.UiFontSize = UiFonts.MaxSize;
         s.MicrophoneDevice ??= "";
         s.HotkeyRegion ??= "";
         s.HotkeyActiveWindow ??= "";

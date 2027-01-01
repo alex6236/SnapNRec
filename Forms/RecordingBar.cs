@@ -65,39 +65,40 @@ public sealed class RecordingBar : Form
         Text = Loc.T("Запись видео", "Video recording");
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
-        ClientSize = new Size(412, 150);
+        ClientSize = new Size(UiFonts.S(412), UiFonts.S(150));
         TopMost = true;
         ShowInTaskbar = false;
         BackColor = light ? Color.FromArgb(245, 245, 245) : Color.FromArgb(24, 24, 24);
         DoubleBuffered = true;
-        Font = new Font("Segoe UI", 9f);
+        Font = UiFonts.Base();
 
         var dot = new Label
         {
             Text = "●",
             ForeColor = Color.FromArgb(235, 60, 60),
-            Font = new Font("Segoe UI", 14f),
+            Font = UiFonts.Font(14f),
             AutoSize = true,
-            Location = new Point(12, 10)
+            Location = new Point(UiFonts.S(12), UiFonts.S(10))
         };
 
         _timerLabel.Text = "00:00";
         _timerLabel.ForeColor = light ? Color.FromArgb(25, 25, 25) : Color.White;
-        _timerLabel.Font = new Font("Consolas", 17f, FontStyle.Bold);
+        _timerLabel.Font = new Font("Consolas", UiFonts.Pt(17f), FontStyle.Bold);
         _timerLabel.AutoSize = true;
-        _timerLabel.Location = new Point(38, 8);
+        _timerLabel.Location = new Point(UiFonts.S(38), UiFonts.S(8));
 
         _hintLabel.Text = Loc.T("Идёт запись экрана", "Screen recording in progress");
         _hintLabel.ForeColor = light ? Color.FromArgb(105, 105, 105) : Color.FromArgb(170, 170, 170);
         _hintLabel.AutoSize = true;
-        _hintLabel.Location = new Point(14, 48);
+        _hintLabel.Location = new Point(UiFonts.S(14), UiFonts.S(48));
 
         var stop = new Button
         {
             Text = Loc.T("Стоп", "Stop"),
-            Size = new Size(88, 34),
-            Location = new Point(ClientSize.Width - 100, 20),
+            Size = new Size(UiFonts.S(88), UiFonts.S(34)),
+            Location = new Point(ClientSize.Width - UiFonts.S(100), UiFonts.S(20)),
             FlatStyle = FlatStyle.Flat,
+            Font = UiFonts.Base(),
             BackColor = Color.FromArgb(200, 45, 45),
             ForeColor = Color.White
         };
@@ -107,9 +108,10 @@ public sealed class RecordingBar : Form
         var cancel = new Button
         {
             Text = Loc.T("Отмена", "Cancel"),
-            Size = new Size(88, 34),
-            Location = new Point(ClientSize.Width - 196, 20),
+            Size = new Size(UiFonts.S(88), UiFonts.S(34)),
+            Location = new Point(ClientSize.Width - UiFonts.S(196), UiFonts.S(20)),
             FlatStyle = FlatStyle.Flat,
+            Font = UiFonts.Base(),
             BackColor = light ? Color.FromArgb(222, 222, 222) : Color.FromArgb(55, 55, 55),
             ForeColor = light ? Color.FromArgb(25, 25, 25) : Color.White
         };
@@ -117,8 +119,8 @@ public sealed class RecordingBar : Form
         cancel.Click += (_, _) => CancelRequested?.Invoke();
 
         _levels.Light = light;
-        _levels.Location = new Point(10, 66);
-        _levels.Size = new Size(ClientSize.Width - 20, 72);
+        _levels.Location = new Point(UiFonts.S(10), UiFonts.S(66));
+        _levels.Size = new Size(ClientSize.Width - UiFonts.S(20), UiFonts.S(72));
 
         Controls.Add(dot);
         Controls.Add(_timerLabel);
@@ -128,7 +130,7 @@ public sealed class RecordingBar : Form
         Controls.Add(cancel);
 
         Rectangle work = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 800);
-        Location = new Point(work.Right - Width - 24, work.Bottom - Height - 24);
+        Location = new Point(work.Right - Width - UiFonts.S(24), work.Bottom - Height - UiFonts.S(24));
 
         MouseDown += (_, e) =>
         {

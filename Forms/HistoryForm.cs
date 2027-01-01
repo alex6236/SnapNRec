@@ -15,6 +15,8 @@ public sealed class HistoryForm : Form
     private readonly AppSettings _settings;
     private readonly ListView _list = new();
     private readonly ImageList _thumbs = new();
+    private readonly UiToolTip _tip = new();
+    private int _tipIndex = -1;
     private readonly Label _empty = new();
     private readonly Button _tileButton;
     private readonly Button _listButton;
@@ -36,19 +38,22 @@ public sealed class HistoryForm : Form
         Text = Loc.T("История снимков и записей", "Screenshots and recordings history");
         Icon = AppIcon.Window;
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(940, 620);
-        MinimumSize = new Size(560, 400);
+        Rectangle work = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1920, 1080);
+        int maxW = Math.Max(560, work.Width - 40);
+        int maxH = Math.Max(400, work.Height - 60);
+        ClientSize = new Size(Math.Min(UiFonts.S(940), maxW), Math.Min(UiFonts.S(620), maxH));
+        MinimumSize = new Size(UiFonts.S(560), UiFonts.S(400));
         BackColor = Color.FromArgb(32, 32, 32);
         ForeColor = Color.White;
-        Font = new Font("Segoe UI", 9f);
+        Font = UiFonts.Base();
 
         _toolbar = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
-            Height = 50,
+            Height = UiFonts.S(50),
             WrapContents = false,
             BackColor = Color.FromArgb(44, 44, 44),
-            Padding = new Padding(10, 9, 0, 0)
+            Padding = new Padding(UiFonts.S(10), UiFonts.S(9), 0, 0)
         };
         _toolbar.Controls.Add(MakeButton(Loc.T("Обновить", "Refresh"), (_, _) => Reload()));
         Button shareButton = MakeButton(Loc.T("Поделиться", "Share"), null);
@@ -59,8 +64,8 @@ public sealed class HistoryForm : Form
 
         _tileButton = MakeButton(Loc.T("Плитка", "Tiles"), (_, _) => SetView(0));
         _listButton = MakeButton(Loc.T("Список", "List"), (_, _) => SetView(1));
-        _tileButton.Margin = new Padding(16, 0, 4, 0);
-        _listButton.Margin = new Padding(0, 0, 4, 0);
+        _tileButton.Margin = new Padding(UiFonts.S(16), 0, UiFonts.S(4), 0);
+        _listButton.Margin = new Padding(0, 0, UiFonts.S(4), 0);
         _toolbar.Controls.Add(_tileButton);
         _toolbar.Controls.Add(_listButton);
 
@@ -70,13 +75,17 @@ public sealed class HistoryForm : Form
         _list.Dock = DockStyle.Fill;
         _list.BackColor = Color.FromArgb(32, 32, 32);
         _list.ForeColor = Color.White;
+        _list.Font = UiFonts.Base();
         _list.BorderStyle = BorderStyle.None;
         _list.MultiSelect = false;
         _list.FullRowSelect = true;
-        _list.ShowItemToolTips = true;
-        _list.Columns.Add(Loc.T("Имя", "Name"), 360);
-        _list.Columns.Add(Loc.T("Дата", "Date"), 150);
-        _list.Columns.Add(Loc.T("Размер", "Size"), 110);
+        // Всплывающую подсказку показываем сами, чтобы её шрифт менялся вместе с интерфейсом.
+        _list.ShowItemToolTips = false;
+        _list.MouseMove += (_, e) => UpdateToolTip(e.Location);
+        _list.MouseLeave += (_, _) => HideToolTip();
+        _list.Columns.Add(Loc.T("Имя", "Name"), UiFonts.S(360));
+        _list.Columns.Add(Loc.T("Дата", "Date"), UiFonts.S(150));
+        _list.Columns.Add(Loc.T("Размер", "Size"), UiFonts.S(110));
         _list.DoubleClick += (_, _) => OpenSelected();
         _list.KeyDown += (_, e) =>
         {
@@ -178,14 +187,44 @@ public sealed class HistoryForm : Form
         _listButton.ForeColor = view == 1 ? Color.White : _textColor;
     }
 
+    private void UpdateToolTip(Point location)
+    {
+        ListViewItem? item = _list.GetItemAt(location.X, location.Y);
+        if (item == null || string.IsNullOrEmpty(item.ToolTipText))
+        {
+            HideToolTip();
+            return;
+        }
+
+        if (item.Index == _tipIndex)
+        {
+            return;
+        }
+
+        _tipIndex = item.Index;
+        _tip.Show(item.ToolTipText, _list, new Point(location.X + UiFonts.S(14), location.Y + UiFonts.S(18)));
+    }
+
+    private void HideToolTip()
+    {
+        if (_tipIndex == -1)
+        {
+            return;
+        }
+
+        _tipIndex = -1;
+        _tip.Hide(_list);
+    }
+
     private Button MakeButton(string caption, EventHandler? onClick)
     {
         var button = new Button
         {
             Text = caption,
             AutoSize = true,
-            Height = 32,
-            Margin = new Padding(0, 0, 8, 0),
+            Height = UiFonts.S(32),
+            Font = UiFonts.Base(),
+            Margin = new Padding(0, 0, UiFonts.S(8), 0),
             FlatStyle = FlatStyle.Flat,
             BackColor = _buttonBg,
             ForeColor = _textColor
@@ -203,6 +242,7 @@ public sealed class HistoryForm : Form
     public void Reload()
     {
         ApplyTheme();
+        HideToolTip();
         Cursor = Cursors.WaitCursor;
         _list.BeginUpdate();
         _list.Items.Clear();
@@ -306,7 +346,7 @@ public sealed class HistoryForm : Form
                 g.FillPolygon(brush, triangle);
             }
 
-            using var font = new Font("Segoe UI", 10f, FontStyle.Bold);
+            using var font = UiFonts.Font(10f, FontStyle.Bold);
             TextRenderer.DrawText(g, ext.TrimStart('.').ToUpperInvariant(), font, new Point(8, 78), labelColor);
         }
 
@@ -359,6 +399,12 @@ public sealed class HistoryForm : Form
         PruneMissing();
     }
 
+    protected override void OnFormClosed(FormClosedEventArgs e)
+    {
+        _tip.Dispose();
+        base.OnFormClosed(e);
+    }
+
     /// <summary>Убирает из списка и из истории записи об уже удалённых файлах.</summary>
     private void PruneMissing()
     {
@@ -388,7 +434,7 @@ public sealed class HistoryForm : Form
 
     private void ShowContextMenu(ListViewItem item, Point location)
     {
-        var menu = new ContextMenuStrip();
+        var menu = new ContextMenuStrip { Font = UiFonts.Base() };
         menu.Items.Add(Loc.T("Открыть", "Open"), null, (_, _) => OpenSelected());
         if (item.Tag is string path && Path.GetExtension(path).ToLowerInvariant() is ".png" or ".jpg" or ".jpeg")
         {

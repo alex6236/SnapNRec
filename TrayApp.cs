@@ -34,6 +34,7 @@ private const int HotkeyRegion = 1;
     public TrayApp(string[] args)
     {
         _settings = SettingsStore.Load();
+        UiFonts.Configure(_settings.UiFontSize);
         if (!SettingsStore.IsPortable)
         {
             // Обновляем запись автозапуска при каждом старте: в ней хранится полный путь к exe,
@@ -124,7 +125,7 @@ private const int HotkeyRegion = 1;
 
     private ContextMenuStrip BuildMenu()
     {
-        var menu = new ContextMenuStrip();
+        var menu = new ContextMenuStrip { Font = UiFonts.Base() };
 menu.Items.Add(new ToolStripMenuItem(Loc.T("Скриншот области   (", "Screenshot of area   (") + DescribeHotkey(_settings.HotkeyRegion) + ")", null, (_, _) => TakeRegionShot())
         {
             Font = new Font(menu.Font, FontStyle.Bold)
@@ -725,25 +726,57 @@ private void TakeActiveWindowShot()
 
     private void OpenSettings()
     {
-        using var form = new SettingsForm(_settings);
-        form.TopMost = true;
-        form.Shown += (_, _) => form.Activate();
-        if (form.ShowDialog() == DialogResult.OK)
+        AppSettings working = _settings;
+        int startPage = 0;
+        bool focusFont = false;
+
+        while (true)
         {
-            _settings = form.Result;
-            SettingsStore.Save(_settings);
-            Storage.EnsureFolders(_settings);
-            Loc.Apply(_settings.Language);
-            _tray.ContextMenuStrip?.Dispose();
-            _tray.ContextMenuStrip = BuildMenu();
-            RegisterHotkeys();
-            UpdateMouseChord();
-            if (_history is { IsDisposed: false })
+            using var form = new SettingsForm(working, startPage, focusFont);
+            form.TopMost = true;
+            form.Shown += (_, _) => form.Activate();
+            DialogResult dialogResult = form.ShowDialog();
+
+            if (form.PreviewRequested)
             {
-                _history.Reload();
+                // Живой предпросмотр размера шрифта: пересоздаём окно настроек
+                // с тем же набором изменений, но уже в новом размере.
+                working = form.Result;
+                UiFonts.Configure(working.UiFontSize);
+                startPage = form.CurrentPage;
+                focusFont = true;
+                continue;
             }
 
-            Notify(Loc.T("Настройки сохранены", "Settings saved"), Loc.T("Новые параметры уже действуют.", "The new settings are now in effect."));
+            if (dialogResult == DialogResult.OK)
+            {
+                _settings = form.Result;
+                SettingsStore.Save(_settings);
+                Storage.EnsureFolders(_settings);
+                Loc.Apply(_settings.Language);
+                UiFonts.Configure(_settings.UiFontSize);
+                _tray.ContextMenuStrip?.Dispose();
+                _tray.ContextMenuStrip = BuildMenu();
+                RegisterHotkeys();
+                UpdateMouseChord();
+                if (_history is { IsDisposed: false })
+                {
+                    // Размер шрифта применяется при создании окна, поэтому окно истории
+                    // пересоздаём — иначе в нём остался бы старый размер.
+                    _history.Close();
+                    _history = null;
+                    OpenHistory();
+                }
+
+                Notify(Loc.T("Настройки сохранены", "Settings saved"), Loc.T("Новые параметры уже действуют.", "The new settings are now in effect."));
+            }
+            else
+            {
+                // Отмена после предпросмотра — возвращаем прежний размер шрифта.
+                UiFonts.Configure(_settings.UiFontSize);
+            }
+
+            break;
         }
     }
 

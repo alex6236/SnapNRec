@@ -182,6 +182,7 @@ public static class ShareService
     public static ToolStripMenuItem CreateMenuItem(AppSettings settings, string path, IWin32Window? owner = null)
     {
         var root = new ToolStripMenuItem(Loc.T("Поделиться", "Share"));
+        root.DropDown.Font = UiFonts.Base();
         FillItems(root.DropDownItems, settings, path, owner);
         return root;
     }
@@ -189,7 +190,7 @@ public static class ShareService
     /// <summary>Готовое меню из сетей — например, для кнопки на панели.</summary>
     public static ContextMenuStrip CreateMenu(AppSettings settings, string path, IWin32Window? owner = null)
     {
-        var menu = new ContextMenuStrip();
+        var menu = new ContextMenuStrip { Font = UiFonts.Base() };
         FillItems(menu.Items, settings, path, owner);
         return menu;
     }

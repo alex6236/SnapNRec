@@ -34,9 +34,9 @@ public enum ToolMode
 
 public sealed class CaptureOverlay : Form
 {
-    private const int BtnSize = 28;
-    private const int BarHeight = 40;
-    private const int Pad = 6;
+    private static int BtnSize => UiFonts.S(28);
+    private static int BarHeight => UiFonts.S(40);
+    private static int Pad => UiFonts.S(6);
 
     private const int IdMove = 1;
     private const int IdArrow = 2;
@@ -91,7 +91,7 @@ public sealed class CaptureOverlay : Form
     private readonly List<Rectangle> _buttonRects = new();
     private readonly List<int> _separatorXs = new();
     private readonly List<Annotation> _items = new();
-    private readonly ToolTip _tip = new();
+    private readonly UiToolTip _tip = new();
 
     private Rectangle _selection;
     private Bitmap? _selectionBitmap;
@@ -103,6 +103,9 @@ public sealed class CaptureOverlay : Form
     private ToolMode _tool = ToolMode.Arrow;
     private Color _ink = Palette[0];
     private int _thickness = 4;
+
+    /// <summary>Размер текста пометки в пикселях; зависит от выбранной толщины (1–16).</summary>
+    private float TextFontSize => 14f + _thickness * 2f;
 
     private Annotation? _pending;
     private Point _annotationStart;
@@ -198,10 +201,10 @@ public sealed class CaptureOverlay : Form
         _buttonDefs.Add((IdOcr, Loc.T("Распознать текст (OCR)", "Recognize text (OCR)"), BtnSize));
         _buttonDefs.Add((IdBlur, Loc.T("Размытие", "Blur"), BtnSize));
         _buttonDefs.Add((IdUndo, Loc.T("Отменить (Ctrl+Z)", "Undo (Ctrl+Z)"), BtnSize));
-        _buttonDefs.Add((IdThinner, Loc.T("Тоньше", "Thinner"), 24));
-        _buttonDefs.Add((IdWidth, Loc.T("Толщина линии", "Line width"), 34));
-        _buttonDefs.Add((IdThicker, Loc.T("Толще", "Thicker"), 24));
-        _buttonDefs.Add((IdColor0, Loc.T("Цвет (клик — выбрать)", "Color (click to choose)"), 38));
+        _buttonDefs.Add((IdThinner, Loc.T("Тоньше", "Thinner"), UiFonts.S(24)));
+        _buttonDefs.Add((IdWidth, Loc.T("Толщина линии", "Line width"), UiFonts.S(34)));
+        _buttonDefs.Add((IdThicker, Loc.T("Толще", "Thicker"), UiFonts.S(24)));
+        _buttonDefs.Add((IdColor0, Loc.T("Цвет (клик — выбрать)", "Color (click to choose)"), UiFonts.S(38)));
 
         _buttonDefs.Add((IdCopy, Loc.T("Копировать (Ctrl+C)", "Copy (Ctrl+C)"), BtnSize));
         _buttonDefs.Add((IdSave, Loc.T("Сохранить (Ctrl+S)", "Save (Ctrl+S)"), BtnSize));
@@ -235,12 +238,12 @@ public sealed class CaptureOverlay : Form
         {
             (int id, string _, int w) = _buttonDefs[i];
             _buttonRects.Add(new Rectangle(x, Pad, w, BtnSize));
-            x += w + 2;
+            x += w + UiFonts.S(2);
 
             if (HasSeparatorAfter(id))
             {
-                _separatorXs.Add(x + 2);
-                x += 5;
+                _separatorXs.Add(x + UiFonts.S(2));
+                x += UiFonts.S(5);
             }
         }
 
@@ -387,7 +390,7 @@ public sealed class CaptureOverlay : Form
 
     private void DrawHint(Graphics g, string text)
     {
-        using var font = new Font("Segoe UI", 11f);
+        using var font = UiFonts.Font(11f);
         SizeF size = g.MeasureString(text, font);
         var box = new RectangleF(
             ClientSize.Width / 2f - size.Width / 2f - 18,
@@ -417,7 +420,7 @@ public sealed class CaptureOverlay : Form
         }
 
         string label = _selection.Width + " × " + _selection.Height;
-        using var font = new Font("Segoe UI", 9f, FontStyle.Bold);
+        using var font = UiFonts.Font(9f, FontStyle.Bold);
         SizeF size = g.MeasureString(label, font);
         var badge = new RectangleF(
             _selection.Right - size.Width - 14,
@@ -461,7 +464,7 @@ public sealed class CaptureOverlay : Form
 
             if (id == IdWidth)
             {
-                using var valueFont = new Font("Segoe UI", 10f, FontStyle.Bold);
+                using var valueFont = UiFonts.Font(10f, FontStyle.Bold);
                 using var valueBrush = new SolidBrush(_iconColor);
                 using var valueFormat = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
                 g.DrawString(_thickness.ToString(), valueFont, valueBrush, rect, valueFormat);
@@ -598,7 +601,7 @@ public sealed class CaptureOverlay : Form
 
         if (id == IdOcr)
         {
-            using var ocrFont = new Font("Segoe UI", 7.5f, FontStyle.Bold, GraphicsUnit.Pixel);
+            using var ocrFont = UiFonts.Pixel(7.5f, "Segoe UI", FontStyle.Bold);
             using var ocrBrush = new SolidBrush(color);
             var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
             g.DrawString("OCR", ocrFont, ocrBrush, r, sf);
@@ -613,7 +616,7 @@ public sealed class CaptureOverlay : Form
 
         if (id == IdThinner || id == IdThicker)
         {
-            using var bold = new Font("Segoe UI", 13f, FontStyle.Bold);
+            using var bold = UiFonts.Font(13f, FontStyle.Bold);
             using var brush = new SolidBrush(color);
             var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
             g.DrawString(id == IdThinner ? "−" : "+", bold, brush, r, sf);
@@ -665,7 +668,7 @@ public sealed class CaptureOverlay : Form
                 g.DrawEllipse(pen, left, top + 1, right - left, bottom - top - 2);
                 break;
             case IdText:
-                using (var bold = new Font("Segoe UI", 14f, FontStyle.Bold))
+                using (var bold = UiFonts.Font(14f, FontStyle.Bold))
                 using (var brush = new SolidBrush(color))
                 {
                     var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
@@ -675,7 +678,7 @@ public sealed class CaptureOverlay : Form
                 break;
             case IdNumber:
             {
-                using (var bold = new Font("Segoe UI", 12f, FontStyle.Bold))
+                using (var bold = UiFonts.Font(12f, FontStyle.Bold))
                 using (var brush = new SolidBrush(color))
                 {
                     var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
@@ -686,23 +689,34 @@ public sealed class CaptureOverlay : Form
                 break;
             }
             case IdBlur:
+            {
+                // Сетка 3×3 занимает всю доступную область кнопки при любом размере шрифта.
+                int availableWidth = right - left;
+                int availableHeight = bottom - top;
+                int gap = Math.Max(1, UiFonts.S(1));
+                int cell = Math.Max(1, (Math.Min(availableWidth, availableHeight) - gap * 2) / 3);
+                int gridSize = cell * 3 + gap * 2;
+                int startX = left + Math.Max(0, (availableWidth - gridSize) / 2);
+                int startY = top + Math.Max(0, (availableHeight - gridSize) / 2);
+
                 for (int ry = 0; ry < 3; ry++)
                 {
                     for (int rx = 0; rx < 3; rx++)
                     {
                         Color shade = ((rx + ry) % 2 == 0) ? color : Color.FromArgb(110, color);
                         using var brush = new SolidBrush(shade);
-                        g.FillRectangle(brush, left + rx * 5, top + ry * 5, 4, 4);
+                        g.FillRectangle(brush, startX + rx * (cell + gap), startY + ry * (cell + gap), cell, cell);
                     }
                 }
 
                 break;
+            }
         }
     }
 
     private static void DrawGlyph(Graphics g, Rectangle r, string glyph, Color color)
     {
-        using var font = new Font("Segoe MDL2 Assets", 15f, FontStyle.Regular, GraphicsUnit.Pixel);
+        using var font = UiFonts.Pixel(15f, "Segoe MDL2 Assets");
         using var brush = new SolidBrush(color);
         var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         g.DrawString(glyph, font, brush, r, sf);
@@ -1171,7 +1185,7 @@ public sealed class CaptureOverlay : Form
 
     private void ShowColorMenu()
     {
-        var menu = new ContextMenuStrip();
+        var menu = new ContextMenuStrip { Font = UiFonts.Base() };
         _colorMenu = menu;
 
         for (int i = 0; i < Palette.Length; i++)
@@ -1260,6 +1274,10 @@ public sealed class CaptureOverlay : Form
         if (_selected is NumberAnnotation number)
         {
             number.Radius = 10f + _thickness;
+        }
+        else if (_selected is TextAnnotation text)
+        {
+            text.Size = TextFontSize;
         }
 
         Invalidate();
@@ -1393,7 +1411,7 @@ public sealed class CaptureOverlay : Form
 
         var box = new TextBox
         {
-            Font = new Font("Segoe UI", 20f, FontStyle.Bold, GraphicsUnit.Pixel),
+            Font = new Font("Segoe UI", TextFontSize, FontStyle.Bold, GraphicsUnit.Pixel),
             ForeColor = _ink,
             BackColor = fieldBack,
             BorderStyle = BorderStyle.FixedSingle,
@@ -1437,11 +1455,11 @@ public sealed class CaptureOverlay : Form
         {
             Text = Loc.T("Сохранить", "Save"),
             AutoSize = false,
-            Size = new Size(96, 28),
+            Size = new Size(UiFonts.S(96), UiFonts.S(28)),
             TextAlign = ContentAlignment.MiddleCenter,
             BackColor = Color.FromArgb(10, 107, 208),
             ForeColor = Color.White,
-            Font = new Font("Segoe UI", 9f),
+            Font = UiFonts.Base(),
             Cursor = Cursors.Hand
         };
         save.Click += (_, _) => CommitText();
@@ -1453,7 +1471,7 @@ public sealed class CaptureOverlay : Form
         {
             Text = "",
             AutoSize = false,
-            Size = new Size(24, 24),
+            Size = new Size(UiFonts.S(24), UiFonts.S(24)),
             BackColor = Color.FromArgb(10, 107, 208),
             Cursor = Cursors.SizeAll
         };
@@ -1709,7 +1727,7 @@ public sealed class CaptureOverlay : Form
             {
                 Location = local,
                 Text = text.Trim(),
-                Size = 22f,
+                Size = TextFontSize,
                 Color = box.ForeColor,
                 Thickness = _thickness
             };
@@ -2113,7 +2131,7 @@ public sealed class CaptureOverlay : Form
 
         // Не освобождаем меню в событии Closed: это приводит к ObjectDisposedException
         // в ToolStripManager при следующем клике мышью по окну.
-        var menu = new ContextMenuStrip();
+        var menu = new ContextMenuStrip { Font = UiFonts.Base() };
         _shareMenu = menu;
 
         foreach (ShareTarget target in targets)
@@ -2151,6 +2169,7 @@ public sealed class CaptureOverlay : Form
         base.OnFormClosed(e);
         _shareMenu = null;
         _colorMenu = null;
+        _tip.Dispose();
         _selectionBitmap?.Dispose();
         _selectionBitmap = null;
 
