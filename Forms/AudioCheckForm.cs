@@ -20,13 +20,14 @@ public sealed class AudioCheckForm : Form
     public AudioCheckForm(AppSettings settings)
     {
         _settings = settings;
+        bool light = !settings.DarkTheme;
         Text = Loc.T("Звук перед записью", "Sound before recording");
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         TopMost = true;
         StartPosition = FormStartPosition.Manual;
         ClientSize = new Size(440, 200);
-        BackColor = Color.FromArgb(24, 24, 24);
+        BackColor = light ? Color.FromArgb(245, 245, 245) : Color.FromArgb(24, 24, 24);
         Font = new Font("Segoe UI", 9f);
         DoubleBuffered = true;
         KeyPreview = true;
@@ -34,7 +35,7 @@ public sealed class AudioCheckForm : Form
         var title = new Label
         {
             Text = Loc.T("Проверка звука перед записью", "Sound check before recording"),
-            ForeColor = Color.White,
+            ForeColor = light ? Color.FromArgb(25, 25, 25) : Color.White,
             Font = new Font("Segoe UI Semibold", 11f),
             AutoSize = true,
             Location = new Point(16, 14)
@@ -42,11 +43,12 @@ public sealed class AudioCheckForm : Form
 
         _levels.Location = new Point(12, 48);
         _levels.Size = new Size(416, 72);
+        _levels.Light = light;
         _levels.SystemEnabled = settings.RecordSystemAudio;
         _levels.MicrophoneEnabled = settings.RecordMicrophone;
 
         _hint.Text = Loc.T("Убедитесь, что полоски двигаются, когда вы говорите или играет звук.", "Make sure the bars move when you speak or sound is playing.");
-        _hint.ForeColor = Color.FromArgb(170, 170, 170);
+        _hint.ForeColor = light ? Color.FromArgb(105, 105, 105) : Color.FromArgb(170, 170, 170);
         _hint.AutoSize = false;
         _hint.Location = new Point(16, 128);
         _hint.Size = new Size(408, 20);
@@ -57,6 +59,7 @@ public sealed class AudioCheckForm : Form
             Width = 140,
             Height = 34,
             Accent = true,
+            Light = light,
             Location = new Point(ClientSize.Width - 160, 154)
         };
         start.Click += (_, _) =>
@@ -70,6 +73,7 @@ public sealed class AudioCheckForm : Form
             Text = Loc.T("Отмена", "Cancel"),
             Width = 96,
             Height = 34,
+            Light = light,
             Location = new Point(ClientSize.Width - 270, 154)
         };
         cancel.Click += (_, _) => Close();

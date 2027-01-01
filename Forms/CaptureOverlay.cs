@@ -70,10 +70,16 @@ public sealed class CaptureOverlay : Form
         Color.FromArgb(240, 240, 240)
     };
 
-    private static readonly Color BarBack = Color.FromArgb(38, 38, 38);
-    private static readonly Color BarBorder = Color.FromArgb(75, 75, 75);
-    private static readonly Color IconColor = Color.FromArgb(235, 235, 235);
     private static readonly Color Accent = Color.FromArgb(0, 120, 215);
+
+    private readonly Color _barBack;
+    private readonly Color _barBorder;
+    private readonly Color _iconColor;
+    private readonly Color _buttonHover;
+    private readonly Color _buttonPressed;
+    private readonly Color _separatorColor;
+    private readonly Color _swatchRing;
+    private readonly Color _swatchActiveRing;
 
     private readonly Bitmap _screen;
     private readonly Rectangle _virtual;
@@ -140,6 +146,16 @@ public sealed class CaptureOverlay : Form
         _settings = settings;
         _cursor = cursor;
         _thickness = Compat.Clamp(settings.InkThickness, 1, 16);
+
+        bool light = !settings.DarkTheme;
+        _barBack = light ? Color.FromArgb(248, 248, 248) : Color.FromArgb(38, 38, 38);
+        _barBorder = light ? Color.FromArgb(190, 190, 190) : Color.FromArgb(75, 75, 75);
+        _iconColor = light ? Color.FromArgb(45, 45, 45) : Color.FromArgb(235, 235, 235);
+        _buttonHover = light ? Color.FromArgb(224, 224, 224) : Color.FromArgb(62, 62, 62);
+        _buttonPressed = light ? Color.FromArgb(8, 90, 175) : Color.FromArgb(12, 90, 160);
+        _separatorColor = light ? Color.FromArgb(210, 210, 210) : Color.FromArgb(70, 70, 70);
+        _swatchRing = light ? Color.FromArgb(140, 140, 140) : Color.FromArgb(110, 110, 110);
+        _swatchActiveRing = light ? Color.FromArgb(10, 107, 208) : Color.White;
 
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
@@ -421,14 +437,14 @@ public sealed class CaptureOverlay : Form
     private void DrawToolbar(Graphics g)
     {
         using (var path = RoundedRect(_barRect, 8))
-        using (var back = new SolidBrush(BarBack))
-        using (var border = new Pen(BarBorder, 1))
+        using (var back = new SolidBrush(_barBack))
+        using (var border = new Pen(_barBorder, 1))
         {
             g.FillPath(back, path);
             g.DrawPath(border, path);
         }
 
-        using (var sep = new Pen(Color.FromArgb(70, 70, 70), 1))
+        using (var sep = new Pen(_separatorColor, 1))
         {
             foreach (int sx in _separatorXs)
             {
@@ -446,30 +462,33 @@ public sealed class CaptureOverlay : Form
             if (id == IdWidth)
             {
                 using var valueFont = new Font("Segoe UI", 10f, FontStyle.Bold);
-                using var valueBrush = new SolidBrush(IconColor);
+                using var valueBrush = new SolidBrush(_iconColor);
                 using var valueFormat = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
                 g.DrawString(_thickness.ToString(), valueFont, valueBrush, rect, valueFormat);
                 continue;
             }
 
-            if (hover || active || i == _pressedIndex)
+            bool filled = hover || active || i == _pressedIndex;
+            if (filled)
             {
                 Color bg = i == _pressedIndex
-                    ? Color.FromArgb(12, 90, 160)
-                    : active ? Accent : Color.FromArgb(62, 62, 62);
+                    ? _buttonPressed
+                    : active ? Accent : _buttonHover;
                 using var path = RoundedRect(rect, 5);
                 using var brush = new SolidBrush(bg);
                 g.FillPath(brush, path);
             }
 
+            Color glyphColor = (active || i == _pressedIndex) ? Color.White : _iconColor;
+
             if (id == IdColor0)
             {
                 DrawColorSwatch(g, new Rectangle(rect.X + 4, rect.Y, 22, rect.Height), _ink, true);
-                DrawGlyph(g, new Rectangle(rect.Right - 13, rect.Y, 11, rect.Height), "\uE76C", IconColor);
+                DrawGlyph(g, new Rectangle(rect.Right - 13, rect.Y, 11, rect.Height), "\uE76C", glyphColor);
             }
             else
             {
-                DrawIcon(g, id, rect, IconColor);
+                DrawIcon(g, id, rect, glyphColor);
             }
         }
     }
@@ -503,7 +522,7 @@ public sealed class CaptureOverlay : Form
         return path;
     }
 
-    private static void DrawColorSwatch(Graphics g, Rectangle r, Color color, bool active)
+    private void DrawColorSwatch(Graphics g, Rectangle r, Color color, bool active)
     {
         var inner = new Rectangle(r.X + 2, r.Y + 4, r.Width - 4, r.Height - 8);
         using (var brush = new SolidBrush(color))
@@ -511,7 +530,7 @@ public sealed class CaptureOverlay : Form
             g.FillEllipse(brush, inner);
         }
 
-        using var pen = new Pen(active ? Color.White : Color.FromArgb(110, 110, 110), active ? 2f : 1f);
+        using var pen = new Pen(active ? _swatchActiveRing : _swatchRing, active ? 2f : 1f);
         g.DrawEllipse(pen, inner);
     }
 

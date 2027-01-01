@@ -6,9 +6,117 @@ using Skrinshoter.Core;
 
 namespace Skrinshoter.Forms;
 
-public sealed class ToggleSwitch : Control
+/// <summary>Цвета элементов управления для тёмной и светлой темы окна настроек.</summary>
+public sealed class UiPalette
+{
+    public static readonly UiPalette Dark = new UiPalette(
+        windowBg: Color.FromArgb(32, 32, 32),
+        text: Color.FromArgb(242, 242, 242),
+        muted: Color.FromArgb(170, 170, 170),
+        accent: Color.FromArgb(76, 194, 255),
+        fieldBg: Color.FromArgb(43, 43, 43),
+        fieldText: Color.FromArgb(242, 242, 242),
+        fieldBorder: Color.FromArgb(74, 74, 74),
+        buttonBg: Color.FromArgb(43, 43, 43),
+        buttonHover: Color.FromArgb(62, 62, 62),
+        buttonPressed: Color.FromArgb(55, 55, 55),
+        buttonBorder: Color.FromArgb(74, 74, 74),
+        buttonText: Color.FromArgb(242, 242, 242),
+        navHover: Color.FromArgb(37, 37, 37),
+        navSelected: Color.FromArgb(42, 42, 42),
+        navText: Color.FromArgb(200, 200, 200),
+        toggleOffTrack: Color.FromArgb(62, 62, 62),
+        toggleOffBorder: Color.FromArgb(96, 96, 96),
+        toggleOnBorder: Color.FromArgb(76, 194, 255),
+        toggleKnobOff: Color.FromArgb(198, 198, 198),
+        hotkeyMuted: Color.FromArgb(150, 150, 150));
+
+    public static readonly UiPalette Light = new UiPalette(
+        windowBg: Color.FromArgb(245, 245, 245),
+        text: Color.FromArgb(25, 25, 25),
+        muted: Color.FromArgb(105, 105, 105),
+        accent: Color.FromArgb(10, 107, 208),
+        fieldBg: Color.FromArgb(255, 255, 255),
+        fieldText: Color.FromArgb(25, 25, 25),
+        fieldBorder: Color.FromArgb(190, 190, 190),
+        buttonBg: Color.FromArgb(255, 255, 255),
+        buttonHover: Color.FromArgb(238, 238, 238),
+        buttonPressed: Color.FromArgb(222, 222, 222),
+        buttonBorder: Color.FromArgb(190, 190, 190),
+        buttonText: Color.FromArgb(25, 25, 25),
+        navHover: Color.FromArgb(232, 232, 232),
+        navSelected: Color.FromArgb(220, 220, 220),
+        navText: Color.FromArgb(65, 65, 65),
+        toggleOffTrack: Color.FromArgb(200, 200, 200),
+        toggleOffBorder: Color.FromArgb(165, 165, 165),
+        toggleOnBorder: Color.FromArgb(10, 107, 208),
+        toggleKnobOff: Color.FromArgb(250, 250, 250),
+        hotkeyMuted: Color.FromArgb(105, 105, 105));
+
+    private UiPalette(
+        Color windowBg, Color text, Color muted, Color accent,
+        Color fieldBg, Color fieldText, Color fieldBorder,
+        Color buttonBg, Color buttonHover, Color buttonPressed, Color buttonBorder, Color buttonText,
+        Color navHover, Color navSelected, Color navText,
+        Color toggleOffTrack, Color toggleOffBorder, Color toggleOnBorder, Color toggleKnobOff,
+        Color hotkeyMuted)
+    {
+        WindowBg = windowBg;
+        Text = text;
+        Muted = muted;
+        Accent = accent;
+        FieldBg = fieldBg;
+        FieldText = fieldText;
+        FieldBorder = fieldBorder;
+        ButtonBg = buttonBg;
+        ButtonHover = buttonHover;
+        ButtonPressed = buttonPressed;
+        ButtonBorder = buttonBorder;
+        ButtonText = buttonText;
+        NavHover = navHover;
+        NavSelected = navSelected;
+        NavText = navText;
+        ToggleOffTrack = toggleOffTrack;
+        ToggleOffBorder = toggleOffBorder;
+        ToggleOnBorder = toggleOnBorder;
+        ToggleKnobOff = toggleKnobOff;
+        HotkeyMuted = hotkeyMuted;
+    }
+
+    public Color WindowBg { get; }
+    public Color Text { get; }
+    public Color Muted { get; }
+    public Color Accent { get; }
+    public Color FieldBg { get; }
+    public Color FieldText { get; }
+    public Color FieldBorder { get; }
+    public Color ButtonBg { get; }
+    public Color ButtonHover { get; }
+    public Color ButtonPressed { get; }
+    public Color ButtonBorder { get; }
+    public Color ButtonText { get; }
+    public Color NavHover { get; }
+    public Color NavSelected { get; }
+    public Color NavText { get; }
+    public Color ToggleOffTrack { get; }
+    public Color ToggleOffBorder { get; }
+    public Color ToggleOnBorder { get; }
+    public Color ToggleKnobOff { get; }
+    public Color HotkeyMuted { get; }
+
+    public static UiPalette For(bool light) => light ? Light : Dark;
+}
+
+/// <summary>Элемент управления, который умеет перекрашиваться под светлую и тёмную тему.</summary>
+public interface IThemedControl
+{
+    bool Light { get; set; }
+}
+
+public sealed class ToggleSwitch : Control, IThemedControl
 {
     private bool _checked;
+    private bool _light;
 
     public ToggleSwitch()
     {
@@ -19,6 +127,21 @@ public sealed class ToggleSwitch : Control
     }
 
     public event EventHandler? CheckedChanged;
+
+    public bool Light
+    {
+        get => _light;
+        set
+        {
+            if (_light == value)
+            {
+                return;
+            }
+
+            _light = value;
+            Invalidate();
+        }
+    }
 
     public bool Checked
     {
@@ -46,9 +169,10 @@ public sealed class ToggleSwitch : Control
     {
         Graphics g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        UiPalette p = UiPalette.For(_light);
 
-        Color track = Checked ? Color.FromArgb(10, 107, 208) : Color.FromArgb(62, 62, 62);
-        Color border = Checked ? Color.FromArgb(76, 194, 255) : Color.FromArgb(96, 96, 96);
+        Color track = Checked ? Color.FromArgb(10, 107, 208) : p.ToggleOffTrack;
+        Color border = Checked ? p.ToggleOnBorder : p.ToggleOffBorder;
 
         using (GraphicsPath path = Rounded(1, 1, Width - 2, Height - 2, (Height - 2) / 2))
         using (var brush = new SolidBrush(track))
@@ -60,7 +184,7 @@ public sealed class ToggleSwitch : Control
 
         int knob = Height - 8;
         int x = Checked ? Width - knob - 4 : 4;
-        using var knobBrush = new SolidBrush(Checked ? Color.White : Color.FromArgb(198, 198, 198));
+        using var knobBrush = new SolidBrush(Checked ? Color.White : p.ToggleKnobOff);
         g.FillEllipse(knobBrush, x, 4, knob, knob);
     }
 
@@ -77,10 +201,11 @@ public sealed class ToggleSwitch : Control
     }
 }
 
-public sealed class FluentButton : Control
+public sealed class FluentButton : Control, IThemedControl
 {
     private bool _hover;
     private bool _pressed;
+    private bool _light;
 
     public FluentButton()
     {
@@ -92,6 +217,27 @@ public sealed class FluentButton : Control
     }
 
     public bool Accent { get; set; }
+
+    public bool Light
+    {
+        get => _light;
+        set
+        {
+            if (_light == value)
+            {
+                return;
+            }
+
+            _light = value;
+            ApplyTheme();
+        }
+    }
+
+    private void ApplyTheme()
+    {
+        BackColor = UiPalette.For(_light).ButtonBg;
+        Invalidate();
+    }
 
     protected override void OnMouseEnter(EventArgs e)
     {
@@ -126,20 +272,22 @@ public sealed class FluentButton : Control
     {
         Graphics g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
+        UiPalette p = UiPalette.For(_light);
 
         Color fill = Accent
             ? (_pressed ? Color.FromArgb(8, 90, 175) : _hover ? Color.FromArgb(20, 125, 235) : Color.FromArgb(10, 107, 208))
-            : (_pressed ? Color.FromArgb(55, 55, 55) : _hover ? Color.FromArgb(62, 62, 62) : Color.FromArgb(43, 43, 43));
+            : (_pressed ? p.ButtonPressed : _hover ? p.ButtonHover : p.ButtonBg);
 
         using (GraphicsPath path = Rounded(0, 0, Width - 1, Height - 1, 5))
         using (var brush = new SolidBrush(fill))
-        using (var pen = new Pen(Accent ? Color.FromArgb(40, 150, 240) : Color.FromArgb(74, 74, 74)))
+        using (var pen = new Pen(Accent ? Color.FromArgb(40, 150, 240) : p.ButtonBorder))
         {
             g.FillPath(brush, path);
             g.DrawPath(pen, path);
         }
 
-        TextRenderer.DrawText(g, Text, Font, ClientRectangle, Color.FromArgb(242, 242, 242),
+        Color text = Accent ? Color.FromArgb(242, 242, 242) : p.ButtonText;
+        TextRenderer.DrawText(g, Text, Font, ClientRectangle, text,
             TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 
@@ -156,8 +304,10 @@ public sealed class FluentButton : Control
     }
 }
 
-public sealed class FluentField : Panel
+public sealed class FluentField : Panel, IThemedControl
 {
+    private bool _light;
+
     public FluentField(string value = "")
     {
         BackColor = Color.FromArgb(43, 43, 43);
@@ -176,23 +326,48 @@ public sealed class FluentField : Panel
 
     public TextBox Box { get; }
 
+    public bool Light
+    {
+        get => _light;
+        set
+        {
+            if (_light == value)
+            {
+                return;
+            }
+
+            _light = value;
+            ApplyTheme();
+        }
+    }
+
     public string Value
     {
         get => Box.Text;
         set => Box.Text = value;
     }
 
+    private void ApplyTheme()
+    {
+        UiPalette p = UiPalette.For(_light);
+        BackColor = p.FieldBg;
+        Box.BackColor = p.FieldBg;
+        Box.ForeColor = p.FieldText;
+        Invalidate();
+    }
+
     protected override void OnPaint(PaintEventArgs e)
     {
         base.OnPaint(e);
-        using var pen = new Pen(Color.FromArgb(74, 74, 74));
+        using var pen = new Pen(UiPalette.For(_light).FieldBorder);
         e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
     }
 }
 
-public sealed class NavItem : Control
+public sealed class NavItem : Control, IThemedControl
 {
     private bool _hover;
+    private bool _light;
 
     public NavItem(string text)
     {
@@ -205,6 +380,27 @@ public sealed class NavItem : Control
     }
 
     public bool Selected { get; set; }
+
+    public bool Light
+    {
+        get => _light;
+        set
+        {
+            if (_light == value)
+            {
+                return;
+            }
+
+            _light = value;
+            ApplyTheme();
+        }
+    }
+
+    private void ApplyTheme()
+    {
+        BackColor = UiPalette.For(_light).WindowBg;
+        Invalidate();
+    }
 
     protected override void OnMouseEnter(EventArgs e)
     {
@@ -223,9 +419,10 @@ public sealed class NavItem : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics;
+        UiPalette p = UiPalette.For(_light);
         Color back = Selected
-            ? Color.FromArgb(42, 42, 42)
-            : _hover ? Color.FromArgb(37, 37, 37) : Color.FromArgb(32, 32, 32);
+            ? p.NavSelected
+            : _hover ? p.NavHover : p.WindowBg;
 
         using (var brush = new SolidBrush(back))
         {
@@ -234,28 +431,21 @@ public sealed class NavItem : Control
 
         if (Selected)
         {
-            using var accent = new SolidBrush(Color.FromArgb(76, 194, 255));
+            using var accent = new SolidBrush(p.Accent);
             g.FillRectangle(accent, 0, 8, 3, Height - 16);
         }
 
         TextRenderer.DrawText(g, Text, Font, new Rectangle(18, 0, Width - 24, Height),
-            Selected ? Color.FromArgb(242, 242, 242) : Color.FromArgb(200, 200, 200),
+            Selected ? p.Text : p.NavText,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
     }
 }
 
-
-
-public sealed class HotkeyBox : Control
+public sealed class HotkeyBox : Control, IThemedControl
 {
-    private static readonly Color FieldBack = Color.FromArgb(43, 43, 43);
-    private static readonly Color FieldBorder = Color.FromArgb(74, 74, 74);
-    private static readonly Color TextColor = Color.FromArgb(242, 242, 242);
-    private static readonly Color MutedColor = Color.FromArgb(150, 150, 150);
-    private static readonly Color AccentColor = Color.FromArgb(76, 194, 255);
-
     private string _value = "";
     private bool _capturing;
+    private bool _light;
 
     public HotkeyBox()
     {
@@ -265,10 +455,25 @@ public sealed class HotkeyBox : Control
         Height = 32;
         Cursor = Cursors.Hand;
         Font = new Font("Segoe UI", 9f);
-        BackColor = FieldBack;
+        BackColor = Color.FromArgb(43, 43, 43);
     }
 
     public event EventHandler? ValueChanged;
+
+    public bool Light
+    {
+        get => _light;
+        set
+        {
+            if (_light == value)
+            {
+                return;
+            }
+
+            _light = value;
+            ApplyTheme();
+        }
+    }
 
     public string Value
     {
@@ -288,6 +493,12 @@ public sealed class HotkeyBox : Control
     private static bool WinDown()
     {
         return (GetKeyState(0x5B) & 0x8000) != 0 || (GetKeyState(0x5C) & 0x8000) != 0;
+    }
+
+    private void ApplyTheme()
+    {
+        BackColor = UiPalette.For(_light).FieldBg;
+        Invalidate();
     }
 
     protected override bool IsInputKey(Keys keyData)
@@ -443,12 +654,13 @@ public sealed class HotkeyBox : Control
     protected override void OnPaint(PaintEventArgs e)
     {
         Graphics g = e.Graphics;
-        using (var back = new SolidBrush(FieldBack))
+        UiPalette p = UiPalette.For(_light);
+        using (var back = new SolidBrush(p.FieldBg))
         {
             g.FillRectangle(back, ClientRectangle);
         }
 
-        using (var pen = new Pen(_capturing && Focused ? AccentColor : FieldBorder))
+        using (var pen = new Pen(_capturing && Focused ? p.Accent : p.FieldBorder))
         {
             g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
         }
@@ -457,7 +669,7 @@ public sealed class HotkeyBox : Control
             ? Loc.T("Нажмите сочетание клавиш…", "Press a hotkey…")
             : IsEmpty ? Loc.T("Не задано", "Not set") : Pretty(_value);
 
-        Color color = _capturing ? AccentColor : IsEmpty ? MutedColor : TextColor;
+        Color color = _capturing ? p.Accent : IsEmpty ? p.HotkeyMuted : p.FieldText;
 
         TextRenderer.DrawText(g, text, Font, new Rectangle(10, 0, Width - 16, Height), color,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);

@@ -11,11 +11,20 @@ namespace Skrinshoter.Forms;
 
 public sealed class SettingsForm : Form
 {
-    private static readonly Color WindowBg = Color.FromArgb(32, 32, 32);
-    private static readonly Color PanelBg = Color.FromArgb(39, 39, 39);
-    private static readonly Color TextColor = Color.FromArgb(242, 242, 242);
-    private static readonly Color MutedColor = Color.FromArgb(170, 170, 170);
-    private static readonly Color AccentColor = Color.FromArgb(76, 194, 255);
+    private Color WindowBg = Color.FromArgb(32, 32, 32);
+    private Color TextColor = Color.FromArgb(242, 242, 242);
+    private Color MutedColor = Color.FromArgb(170, 170, 170);
+    private Color AccentColor = Color.FromArgb(76, 194, 255);
+
+    private readonly List<Control> _extraPanels = new();
+    private readonly List<TableLayoutPanel> _tables = new();
+    private readonly List<Label> _textLabels = new();
+    private readonly List<Label> _mutedLabels = new();
+    private readonly List<Label> _accentLabels = new();
+    private Panel _sidebar = null!;
+    private FlowLayoutPanel _navStack = null!;
+    private Label _titleLabel = null!;
+    private Panel _footer = null!;
 
     private readonly FluentField _shotFolder = new();
     private readonly FluentField _videoFolder = new();
@@ -40,6 +49,7 @@ public sealed class SettingsForm : Form
     private readonly ToggleSwitch _shareMax = new();
     private readonly ToggleSwitch _shareVk = new();
     private readonly ToggleSwitch _shareOnlyInstalled = new();
+    private readonly ToggleSwitch _darkTheme = new();
 
     private readonly NumericUpDown _fps = new();
     private readonly NumericUpDown _maxMinutes = new();
@@ -48,7 +58,7 @@ public sealed class SettingsForm : Form
     private readonly ComboBox _micCombo = new();
     private readonly FluentButton _micRefresh = new() { Text = Loc.T("Обновить", "Refresh"), Width = 96 };
     private readonly FluentButton _micTest = new() { Text = Loc.T("Проверить", "Test"), Width = 96 };
-    private readonly Label _micStatus = new() { Text = "", AutoSize = true, ForeColor = MutedColor };
+    private readonly Label _micStatus = new() { Text = "", AutoSize = true, ForeColor = Color.FromArgb(170, 170, 170) };
 
     private readonly List<NavItem> _navItems = new();
     private readonly List<Panel> _pages = new();
@@ -80,22 +90,29 @@ public sealed class SettingsForm : Form
 
         LoadValues();
 
+        _darkTheme.CheckedChanged += (_, _) =>
+        {
+            Result.DarkTheme = _darkTheme.Checked;
+            ApplyTheme();
+        };
+
         _micRefresh.Click += async (_, _) => await LoadMicrophonesAsync();
         _micTest.Click += async (_, _) => await TestMicrophoneAsync();
 
+        ApplyTheme();
         SelectPage(0);
     }
 
     private void BuildHeader()
     {
-        var sidebar = new Panel
+        _sidebar = new Panel
         {
             Dock = DockStyle.Left,
             Width = 220,
             BackColor = WindowBg
         };
 
-        var stack = new FlowLayoutPanel
+        _navStack = new FlowLayoutPanel
         {
             Dock = DockStyle.Fill,
             FlowDirection = FlowDirection.TopDown,
@@ -104,7 +121,7 @@ public sealed class SettingsForm : Form
             Padding = new Padding(0, 0, 0, 0)
         };
 
-        var title = new Label
+        _titleLabel = new Label
         {
             Text = Loc.T("Настройки", "Settings"),
             Font = new Font("Segoe UI Semibold", 13f),
@@ -115,8 +132,9 @@ public sealed class SettingsForm : Form
             Padding = new Padding(18, 0, 0, 0),
             Margin = new Padding(0, 0, 0, 6)
         };
+        _textLabels.Add(_titleLabel);
 
-        stack.Controls.Add(title);
+        _navStack.Controls.Add(_titleLabel);
 
         string[] names = { Loc.T("Общее", "General"), Loc.T("Скриншоты", "Screenshots"), Loc.T("Видео", "Video"), Loc.T("Горячие клавиши", "Hotkeys"), Loc.T("Поделиться", "Share") };
         for (int i = 0; i < names.Length; i++)
@@ -125,11 +143,11 @@ public sealed class SettingsForm : Form
             var item = new NavItem(names[i]) { Width = 214, Margin = new Padding(0, 0, 0, 2) };
             item.Click += (_, _) => SelectPage(index);
             _navItems.Add(item);
-            stack.Controls.Add(item);
+            _navStack.Controls.Add(item);
         }
 
-        sidebar.Controls.Add(stack);
-        Controls.Add(sidebar);
+        _sidebar.Controls.Add(_navStack);
+        Controls.Add(_sidebar);
     }
 
     private void BuildContent()
@@ -154,7 +172,7 @@ public sealed class SettingsForm : Form
 
     private void BuildFooter()
     {
-        var footer = new Panel
+        _footer = new Panel
         {
             Dock = DockStyle.Bottom,
             Height = 64,
@@ -172,23 +190,25 @@ public sealed class SettingsForm : Form
             Close();
         };
 
-        footer.Controls.Add(cancel);
-        footer.Controls.Add(save);
-        Controls.Add(footer);
+        _footer.Controls.Add(cancel);
+        _footer.Controls.Add(save);
+        Controls.Add(_footer);
     }
 
     private Panel CreatePage()
     {
-        return new Panel
+        var page = new Panel
         {
             Dock = DockStyle.Fill,
             BackColor = WindowBg,
             AutoScroll = true,
             Visible = false
         };
+        _extraPanels.Add(page);
+        return page;
     }
 
-    private static TableLayoutPanel CreateTable()
+    private TableLayoutPanel CreateTable()
     {
         var table = new TableLayoutPanel
         {
@@ -200,10 +220,11 @@ public sealed class SettingsForm : Form
         };
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 260));
         table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        _tables.Add(table);
         return table;
     }
 
-    private static void AddHeader(TableLayoutPanel table, string text)
+    private void AddHeader(TableLayoutPanel table, string text)
     {
         var label = new Label
         {
@@ -213,11 +234,12 @@ public sealed class SettingsForm : Form
             Font = new Font("Segoe UI Semibold", 9f),
             Margin = new Padding(0, 18, 0, 6)
         };
+        _accentLabels.Add(label);
         table.Controls.Add(label);
         table.SetColumnSpan(label, 2);
     }
 
-    private static void AddRow(TableLayoutPanel table, string caption, Control control)
+    private void AddRow(TableLayoutPanel table, string caption, Control control)
     {
         var label = new Label
         {
@@ -226,13 +248,14 @@ public sealed class SettingsForm : Form
             ForeColor = TextColor,
             Margin = new Padding(0, 12, 10, 8)
         };
+        _textLabels.Add(label);
         control.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         control.Margin = new Padding(0, 7, 0, 7);
         table.Controls.Add(label);
         table.Controls.Add(control);
     }
 
-    private static void AddToggleRow(TableLayoutPanel table, string caption, string hint, ToggleSwitch toggle)
+    private void AddToggleRow(TableLayoutPanel table, string caption, string hint, ToggleSwitch toggle)
     {
         var label = new Label
         {
@@ -241,6 +264,7 @@ public sealed class SettingsForm : Form
             ForeColor = TextColor,
             Margin = new Padding(0, 10, 10, 8)
         };
+        _textLabels.Add(label);
 
         toggle.Anchor = AnchorStyles.Right;
         toggle.Margin = new Padding(0, 12, 0, 8);
@@ -248,7 +272,7 @@ public sealed class SettingsForm : Form
         table.Controls.Add(toggle);
     }
 
-    private static void AddHint(TableLayoutPanel table, string text)
+    private void AddHint(TableLayoutPanel table, string text)
     {
         var label = new Label
         {
@@ -257,6 +281,7 @@ public sealed class SettingsForm : Form
             ForeColor = MutedColor,
             Margin = new Padding(0, 2, 0, 10)
         };
+        _mutedLabels.Add(label);
         table.Controls.Add(label);
         table.SetColumnSpan(label, 2);
     }
@@ -264,6 +289,7 @@ public sealed class SettingsForm : Form
     private Control MakeFolderRow(FluentField field)
     {
         var row = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Dock = DockStyle.Fill, BackColor = WindowBg };
+        _tables.Add(row);
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
         field.Dock = DockStyle.Fill;
@@ -308,7 +334,7 @@ public sealed class SettingsForm : Form
         _languageCombo.FlatStyle = FlatStyle.Flat;
         _languageCombo.BackColor = Color.FromArgb(43, 43, 43);
         _languageCombo.ForeColor = TextColor;
-        MakeDarkCombo(_languageCombo);
+        MakeThemedCombo(_languageCombo);
         _languageCombo.Items.AddRange(new object[]
         {
             Loc.T("Как в Windows", "Same as Windows"),
@@ -317,6 +343,7 @@ public sealed class SettingsForm : Form
         });
         AddHeader(table, Loc.T("Интерфейс", "Interface"));
         AddRow(table, Loc.T("Язык интерфейса", "Interface language"), _languageCombo);
+        AddToggleRow(table, Loc.T("Тёмная тема", "Dark theme"), "", _darkTheme);
 
         page.Controls.Add(table);
         return page;
@@ -361,7 +388,7 @@ public sealed class SettingsForm : Form
         _qualityCombo.FlatStyle = FlatStyle.Flat;
         _qualityCombo.BackColor = Color.FromArgb(43, 43, 43);
         _qualityCombo.ForeColor = TextColor;
-        MakeDarkCombo(_qualityCombo);
+        MakeThemedCombo(_qualityCombo);
         _qualityCombo.Items.AddRange(new object[]
         {
             Loc.T("Экономное — файл меньше", "Economy — smaller file"),
@@ -374,7 +401,7 @@ public sealed class SettingsForm : Form
         _micCombo.FlatStyle = FlatStyle.Flat;
         _micCombo.BackColor = Color.FromArgb(43, 43, 43);
         _micCombo.ForeColor = TextColor;
-        MakeDarkCombo(_micCombo);
+        MakeThemedCombo(_micCombo);
 
         // Список устройств тянется по ширине, а кнопки имеют фиксированную ширину —
         // так кнопка «Проверить» не вылезает за край окна даже при его уменьшении.
@@ -387,6 +414,7 @@ public sealed class SettingsForm : Form
             BackColor = WindowBg,
             Margin = new Padding(0)
         };
+        _tables.Add(micRow);
         micRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         micRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 104));
         micRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100));
@@ -460,21 +488,24 @@ public sealed class SettingsForm : Form
     /// Обычный ComboBox на тёмной теме рисует текст системным тёмным цветом
     /// (и в закрытом поле, и в раскрытом списке), поэтому пункты рисуем сами.
     /// </summary>
-    private static void MakeDarkCombo(ComboBox combo)
+    private void MakeThemedCombo(ComboBox combo)
     {
         combo.DrawMode = DrawMode.OwnerDrawFixed;
         combo.ItemHeight = Math.Max(16, combo.Font.Height + 5);
-        combo.DrawItem += DarkComboDrawItem;
+        combo.DrawItem += ThemedComboDrawItem;
     }
 
-    private static void DarkComboDrawItem(object? sender, DrawItemEventArgs e)
+    private void ThemedComboDrawItem(object? sender, DrawItemEventArgs e)
     {
         if (sender is not ComboBox combo)
         {
             return;
         }
 
-        Color back = combo.Enabled ? Color.FromArgb(43, 43, 43) : Color.FromArgb(54, 54, 54);
+        bool light = !Result.DarkTheme;
+        Color enabledBack = light ? Color.FromArgb(255, 255, 255) : Color.FromArgb(43, 43, 43);
+        Color disabledBack = light ? Color.FromArgb(235, 235, 235) : Color.FromArgb(54, 54, 54);
+        Color back = combo.Enabled ? enabledBack : disabledBack;
         using (var brush = new SolidBrush(back))
         {
             e.Graphics.FillRectangle(brush, e.Bounds);
@@ -486,9 +517,108 @@ public sealed class SettingsForm : Form
         if (index >= 0 && index < combo.Items.Count)
         {
             string text = combo.GetItemText(combo.Items[index]);
-            Color fore = combo.Enabled ? Color.FromArgb(242, 242, 242) : Color.FromArgb(200, 200, 200);
+            Color enabledFore = light ? Color.FromArgb(25, 25, 25) : Color.FromArgb(242, 242, 242);
+            Color disabledFore = light ? Color.FromArgb(120, 120, 120) : Color.FromArgb(200, 200, 200);
+            Color fore = combo.Enabled ? enabledFore : disabledFore;
             TextRenderer.DrawText(e.Graphics, text, combo.Font, e.Bounds, fore,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+    }
+
+    /// <summary>Перекрашивает окно настроек под выбранную тему (тёмную или светлую).</summary>
+    private void ApplyTheme()
+    {
+        bool light = !Result.DarkTheme;
+        UiPalette p = UiPalette.For(light);
+
+        WindowBg = p.WindowBg;
+        TextColor = p.Text;
+        MutedColor = p.Muted;
+        AccentColor = p.Accent;
+
+        BackColor = WindowBg;
+        ForeColor = TextColor;
+        _content.BackColor = WindowBg;
+        _sidebar.BackColor = WindowBg;
+        _navStack.BackColor = WindowBg;
+        _footer.BackColor = WindowBg;
+
+        _titleLabel.ForeColor = TextColor;
+
+        foreach (Panel panel in _extraPanels.OfType<Panel>())
+        {
+            panel.BackColor = WindowBg;
+        }
+
+        foreach (TableLayoutPanel table in _tables)
+        {
+            table.BackColor = WindowBg;
+        }
+
+        foreach (Label label in _textLabels)
+        {
+            label.ForeColor = TextColor;
+        }
+
+        foreach (Label label in _mutedLabels)
+        {
+            label.ForeColor = MutedColor;
+        }
+
+        foreach (Label label in _accentLabels)
+        {
+            label.ForeColor = AccentColor;
+        }
+
+        Color comboBack = light ? Color.FromArgb(255, 255, 255) : Color.FromArgb(43, 43, 43);
+        Color comboFore = light ? Color.FromArgb(25, 25, 25) : Color.FromArgb(242, 242, 242);
+        foreach (ComboBox combo in new[] { _languageCombo, _qualityCombo, _micCombo })
+        {
+            combo.BackColor = comboBack;
+            combo.ForeColor = comboFore;
+            combo.Invalidate();
+        }
+
+        _fps.BackColor = comboBack;
+        _fps.ForeColor = comboFore;
+        _maxMinutes.BackColor = comboBack;
+        _maxMinutes.ForeColor = comboFore;
+
+        _micStatus.ForeColor = MutedColor;
+
+        ApplyControlTheme(this, light);
+        Invalidate(true);
+        ApplyTitleBarTheme();
+    }
+
+    private static void ApplyControlTheme(Control root, bool light)
+    {
+        foreach (Control control in root.Controls)
+        {
+            if (control is IThemedControl themed)
+            {
+                themed.Light = light;
+            }
+
+            ApplyControlTheme(control, light);
+        }
+    }
+
+    private void ApplyTitleBarTheme()
+    {
+        if (!IsHandleCreated)
+        {
+            return;
+        }
+
+        try
+        {
+            int dark = Result.DarkTheme ? 1 : 0;
+            DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
+        }
+        catch
+        {
+            // старая Windows может не поддерживать этот атрибут — заголовок просто останется системным
         }
     }
 
@@ -534,6 +664,7 @@ public sealed class SettingsForm : Form
         _shareMax.Checked = Result.ShareMax;
         _shareVk.Checked = Result.ShareVk;
         _shareOnlyInstalled.Checked = Result.ShareOnlyInstalled;
+        _darkTheme.Checked = Result.DarkTheme;
 
         _fps.Value = Math.Min(60, Math.Max(5, Result.VideoFps));
         _maxMinutes.Value = Math.Min(1440, Math.Max(0, Result.VideoMaxMinutes));
@@ -544,14 +675,7 @@ public sealed class SettingsForm : Form
     protected override void OnHandleCreated(EventArgs e)
     {
         base.OnHandleCreated(e);
-        try
-        {
-            int dark = 1;
-            DwmSetWindowAttribute(Handle, 20, ref dark, sizeof(int));
-        }
-        catch
-        {
-        }
+        ApplyTitleBarTheme();
     }
 
     protected override void OnShown(EventArgs e)
@@ -663,6 +787,7 @@ public sealed class SettingsForm : Form
         Result.ShareMax = _shareMax.Checked;
         Result.ShareVk = _shareVk.Checked;
         Result.ShareOnlyInstalled = _shareOnlyInstalled.Checked;
+        Result.DarkTheme = _darkTheme.Checked;
         Result.VideoFps = (int)_fps.Value;
         Result.VideoMaxMinutes = (int)_maxMinutes.Value;
         Result.VideoQuality = _qualityCombo.SelectedIndex < 0 ? 1 : _qualityCombo.SelectedIndex;

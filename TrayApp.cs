@@ -532,10 +532,14 @@ private void TakeActiveWindowShot()
 
         if (_settings.AudioCheckBeforeRecord && (_settings.RecordSystemAudio || _settings.RecordMicrophone))
         {
+            // Показываем рамку вокруг выбранной области ещё до проверки звука,
+            // чтобы было видно, какая область будет записана.
+            ShowRecordingFrame(area);
             using var check = new AudioCheckForm(_settings);
             check.ShowDialog();
             if (!check.StartRequested)
             {
+                CloseRecordingFrame();
                 return;
             }
 
@@ -545,16 +549,16 @@ private void TakeActiveWindowShot()
         var recorder = new VideoRecorder();
         if (!recorder.Start(area, _settings, out string error, requestedPath))
         {
+            CloseRecordingFrame();
             MessageBox.Show(error, Loc.T("Запись видео", "Video recording"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
             recorder.Dispose();
             return;
         }
 
         _recorder = recorder;
-        _frame = new RecordingFrame(area);
-        _frame.Show();
+        ShowRecordingFrame(area);
 
-        _bar = new RecordingBar();
+        _bar = new RecordingBar(!_settings.DarkTheme);
         _bar.StopRequested += StopVideo;
         _bar.CancelRequested += CancelVideo;
         _bar.SetLevelStates(
@@ -578,6 +582,32 @@ private void TakeActiveWindowShot()
         }
     }
 
+    /// <summary>Показывает рамку вокруг области записи (один раз за запись).</summary>
+    private void ShowRecordingFrame(Rectangle area)
+    {
+        if (_frame is { IsDisposed: false })
+        {
+            return;
+        }
+
+        _frame = new RecordingFrame(area);
+        _frame.Show();
+    }
+
+    private void CloseRecordingFrame()
+    {
+        try
+        {
+            _frame?.Close();
+            _frame?.Dispose();
+        }
+        catch
+        {
+        }
+
+        _frame = null;
+    }
+
     private void StopVideo()
     {
         _recordTimer.Stop();
@@ -594,16 +624,7 @@ private void TakeActiveWindowShot()
 
         _bar = null;
 
-        try
-        {
-            _frame?.Close();
-            _frame?.Dispose();
-        }
-        catch
-        {
-        }
-
-        _frame = null;
+        CloseRecordingFrame();
 
         if (_recorder == null)
         {
@@ -650,17 +671,7 @@ private void TakeActiveWindowShot()
         }
 
         _bar = null;
-
-        try
-        {
-            _frame?.Close();
-            _frame?.Dispose();
-        }
-        catch
-        {
-        }
-
-        _frame = null;
+        CloseRecordingFrame();
 
         if (_recorder == null)
         {
@@ -727,6 +738,11 @@ private void TakeActiveWindowShot()
             _tray.ContextMenuStrip = BuildMenu();
             RegisterHotkeys();
             UpdateMouseChord();
+            if (_history is { IsDisposed: false })
+            {
+                _history.Reload();
+            }
+
             Notify(Loc.T("Настройки сохранены", "Settings saved"), Loc.T("Новые параметры уже действуют.", "The new settings are now in effect."));
         }
     }

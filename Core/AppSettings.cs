@@ -44,6 +44,8 @@ public sealed class AppSettings
     public bool ShareOnlyInstalled { get; set; } = false;
     /// <summary>Вид истории: 0 — плитка с превью, 1 — список с колонками.</summary>
     public int HistoryView { get; set; } = 0;
+    /// <summary>Тёмная тема. По умолчанию выключена — оформление светлое.</summary>
+    public bool DarkTheme { get; set; } = false;
 
     public AppSettings Clone()
     {
@@ -274,7 +276,8 @@ public static class SettingsStore
                         ShareMax = MiniJson.GetBool(map, "ShareMax", true),
                         ShareVk = MiniJson.GetBool(map, "ShareVk", true),
                         ShareOnlyInstalled = MiniJson.GetBool(map, "ShareOnlyInstalled", false),
-                        HistoryView = MiniJson.GetInt(map, "HistoryView", 0)
+                        HistoryView = MiniJson.GetInt(map, "HistoryView", 0),
+                        DarkTheme = MiniJson.GetBool(map, "DarkTheme", false)
                     };
                     Normalize(loaded);
                     return loaded;
@@ -327,7 +330,8 @@ public static class SettingsStore
                 new("ShareMax", settings.ShareMax),
                 new("ShareVk", settings.ShareVk),
                 new("ShareOnlyInstalled", settings.ShareOnlyInstalled),
-                new("HistoryView", settings.HistoryView)
+                new("HistoryView", settings.HistoryView),
+                new("DarkTheme", settings.DarkTheme)
             };
             File.WriteAllText(FilePath, MiniJson.SerializeObject(props));
         }

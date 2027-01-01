@@ -52,21 +52,23 @@ public sealed class RecordingBar : Form
     private readonly Label _timerLabel = new();
     private readonly Label _hintLabel = new();
     private readonly AudioLevelView _levels = new();
+    private readonly bool _light;
     private Point _dragOffset;
     private bool _dragging;
 
     public event Action? StopRequested;
     public event Action? CancelRequested;
 
-    public RecordingBar()
+    public RecordingBar(bool light = true)
     {
+        _light = light;
         Text = Loc.T("Запись видео", "Video recording");
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         ClientSize = new Size(412, 150);
         TopMost = true;
         ShowInTaskbar = false;
-        BackColor = Color.FromArgb(24, 24, 24);
+        BackColor = light ? Color.FromArgb(245, 245, 245) : Color.FromArgb(24, 24, 24);
         DoubleBuffered = true;
         Font = new Font("Segoe UI", 9f);
 
@@ -80,13 +82,13 @@ public sealed class RecordingBar : Form
         };
 
         _timerLabel.Text = "00:00";
-        _timerLabel.ForeColor = Color.White;
+        _timerLabel.ForeColor = light ? Color.FromArgb(25, 25, 25) : Color.White;
         _timerLabel.Font = new Font("Consolas", 17f, FontStyle.Bold);
         _timerLabel.AutoSize = true;
         _timerLabel.Location = new Point(38, 8);
 
         _hintLabel.Text = Loc.T("Идёт запись экрана", "Screen recording in progress");
-        _hintLabel.ForeColor = Color.FromArgb(170, 170, 170);
+        _hintLabel.ForeColor = light ? Color.FromArgb(105, 105, 105) : Color.FromArgb(170, 170, 170);
         _hintLabel.AutoSize = true;
         _hintLabel.Location = new Point(14, 48);
 
@@ -108,12 +110,13 @@ public sealed class RecordingBar : Form
             Size = new Size(88, 34),
             Location = new Point(ClientSize.Width - 196, 20),
             FlatStyle = FlatStyle.Flat,
-            BackColor = Color.FromArgb(55, 55, 55),
-            ForeColor = Color.White
+            BackColor = light ? Color.FromArgb(222, 222, 222) : Color.FromArgb(55, 55, 55),
+            ForeColor = light ? Color.FromArgb(25, 25, 25) : Color.White
         };
         cancel.FlatAppearance.BorderSize = 0;
         cancel.Click += (_, _) => CancelRequested?.Invoke();
 
+        _levels.Light = light;
         _levels.Location = new Point(10, 66);
         _levels.Size = new Size(ClientSize.Width - 20, 72);
 
@@ -165,7 +168,7 @@ public sealed class RecordingBar : Form
     public void SetError(string text)
     {
         _hintLabel.Text = text;
-        _hintLabel.ForeColor = Color.FromArgb(255, 170, 170);
+        _hintLabel.ForeColor = _light ? Color.FromArgb(190, 50, 50) : Color.FromArgb(255, 170, 170);
     }
 
     protected override bool ShowWithoutActivation => true;

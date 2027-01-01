@@ -18,6 +18,17 @@ public sealed class HistoryForm : Form
     private readonly Label _empty = new();
     private readonly Button _tileButton;
     private readonly Button _listButton;
+    private readonly FlowLayoutPanel _toolbar;
+    private readonly List<Button> _buttons = new();
+
+    private Color _windowBg = Color.FromArgb(32, 32, 32);
+    private Color _toolbarBg = Color.FromArgb(44, 44, 44);
+    private Color _textColor = Color.White;
+    private Color _mutedColor = Color.FromArgb(150, 150, 150);
+    private Color _buttonBg = Color.FromArgb(58, 58, 58);
+    private Color _buttonBorder = Color.FromArgb(85, 85, 85);
+    private Color _thumbBg = Color.FromArgb(48, 48, 48);
+    private Color _placeholderColor = Color.FromArgb(200, 200, 200);
 
     public HistoryForm(AppSettings settings)
     {
@@ -31,7 +42,7 @@ public sealed class HistoryForm : Form
         ForeColor = Color.White;
         Font = new Font("Segoe UI", 9f);
 
-        var toolbar = new FlowLayoutPanel
+        _toolbar = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
             Height = 50,
@@ -39,19 +50,19 @@ public sealed class HistoryForm : Form
             BackColor = Color.FromArgb(44, 44, 44),
             Padding = new Padding(10, 9, 0, 0)
         };
-        toolbar.Controls.Add(MakeButton(Loc.T("Обновить", "Refresh"), (_, _) => Reload()));
+        _toolbar.Controls.Add(MakeButton(Loc.T("Обновить", "Refresh"), (_, _) => Reload()));
         Button shareButton = MakeButton(Loc.T("Поделиться", "Share"), null);
         shareButton.Click += (_, _) => ShareSelected(shareButton);
-        toolbar.Controls.Add(shareButton);
-        toolbar.Controls.Add(MakeButton(Loc.T("Папка скриншотов", "Screenshots folder"), (_, _) => Storage.RevealInExplorer(_settings.ScreenshotFolder)));
-        toolbar.Controls.Add(MakeButton(Loc.T("Папка видео", "Videos folder"), (_, _) => Storage.RevealInExplorer(_settings.VideoFolder)));
+        _toolbar.Controls.Add(shareButton);
+        _toolbar.Controls.Add(MakeButton(Loc.T("Папка скриншотов", "Screenshots folder"), (_, _) => Storage.RevealInExplorer(_settings.ScreenshotFolder)));
+        _toolbar.Controls.Add(MakeButton(Loc.T("Папка видео", "Videos folder"), (_, _) => Storage.RevealInExplorer(_settings.VideoFolder)));
 
         _tileButton = MakeButton(Loc.T("Плитка", "Tiles"), (_, _) => SetView(0));
         _listButton = MakeButton(Loc.T("Список", "List"), (_, _) => SetView(1));
         _tileButton.Margin = new Padding(16, 0, 4, 0);
         _listButton.Margin = new Padding(0, 0, 4, 0);
-        toolbar.Controls.Add(_tileButton);
-        toolbar.Controls.Add(_listButton);
+        _toolbar.Controls.Add(_tileButton);
+        _toolbar.Controls.Add(_listButton);
 
         _thumbs.ImageSize = new Size(160, 100);
         _thumbs.ColorDepth = ColorDepth.Depth32Bit;
@@ -99,10 +110,41 @@ public sealed class HistoryForm : Form
 
         Controls.Add(_list);
         Controls.Add(_empty);
-        Controls.Add(toolbar);
+        Controls.Add(_toolbar);
 
+        ApplyTheme();
         ApplyView(Math.Max(0, Math.Min(1, _settings.HistoryView)));
         Reload();
+    }
+
+    /// <summary>Применяет светлую или тёмную тему в зависимости от настройки.</summary>
+    private void ApplyTheme()
+    {
+        bool light = !_settings.DarkTheme;
+        _windowBg = light ? Color.FromArgb(245, 245, 245) : Color.FromArgb(32, 32, 32);
+        _toolbarBg = light ? Color.FromArgb(230, 230, 230) : Color.FromArgb(44, 44, 44);
+        _textColor = light ? Color.FromArgb(25, 25, 25) : Color.White;
+        _mutedColor = light ? Color.FromArgb(105, 105, 105) : Color.FromArgb(150, 150, 150);
+        _buttonBg = light ? Color.FromArgb(222, 222, 222) : Color.FromArgb(58, 58, 58);
+        _buttonBorder = light ? Color.FromArgb(180, 180, 180) : Color.FromArgb(85, 85, 85);
+        _thumbBg = light ? Color.FromArgb(220, 220, 220) : Color.FromArgb(48, 48, 48);
+        _placeholderColor = light ? Color.FromArgb(100, 100, 100) : Color.FromArgb(200, 200, 200);
+
+        BackColor = _windowBg;
+        ForeColor = _textColor;
+        _toolbar.BackColor = _toolbarBg;
+        _list.BackColor = _windowBg;
+        _list.ForeColor = _textColor;
+        _empty.ForeColor = _mutedColor;
+
+        foreach (Button button in _buttons)
+        {
+            button.BackColor = _buttonBg;
+            button.ForeColor = _textColor;
+            button.FlatAppearance.BorderColor = _buttonBorder;
+        }
+
+        ApplyView(Math.Max(0, Math.Min(1, _settings.HistoryView)));
     }
 
     private void SetView(int view)
@@ -130,8 +172,10 @@ public sealed class HistoryForm : Form
             _list.LargeImageList = _thumbs;
         }
 
-        _tileButton.BackColor = view == 0 ? Color.FromArgb(10, 107, 208) : Color.FromArgb(58, 58, 58);
-        _listButton.BackColor = view == 1 ? Color.FromArgb(10, 107, 208) : Color.FromArgb(58, 58, 58);
+        _tileButton.BackColor = view == 0 ? Color.FromArgb(10, 107, 208) : _buttonBg;
+        _tileButton.ForeColor = view == 0 ? Color.White : _textColor;
+        _listButton.BackColor = view == 1 ? Color.FromArgb(10, 107, 208) : _buttonBg;
+        _listButton.ForeColor = view == 1 ? Color.White : _textColor;
     }
 
     private Button MakeButton(string caption, EventHandler? onClick)
@@ -143,20 +187,22 @@ public sealed class HistoryForm : Form
             Height = 32,
             Margin = new Padding(0, 0, 8, 0),
             FlatStyle = FlatStyle.Flat,
-            BackColor = Color.FromArgb(58, 58, 58),
-            ForeColor = Color.White
+            BackColor = _buttonBg,
+            ForeColor = _textColor
         };
-        button.FlatAppearance.BorderColor = Color.FromArgb(85, 85, 85);
+        button.FlatAppearance.BorderColor = _buttonBorder;
         if (onClick != null)
         {
             button.Click += onClick;
         }
 
+        _buttons.Add(button);
         return button;
     }
 
     public void Reload()
     {
+        ApplyTheme();
         Cursor = Cursors.WaitCursor;
         _list.BeginUpdate();
         _list.Items.Clear();
@@ -217,7 +263,7 @@ public sealed class HistoryForm : Form
         var canvas = new Bitmap(160, 100);
         using (Graphics g = Graphics.FromImage(canvas))
         {
-            g.Clear(Color.FromArgb(48, 48, 48));
+            g.Clear(_thumbBg);
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
 
             string ext = file.Extension.ToLowerInvariant();
@@ -249,7 +295,9 @@ public sealed class HistoryForm : Form
                 }
             }
 
-            using (var brush = new SolidBrush(Color.FromArgb(120, 210, 210, 210)))
+            Color labelColor = _placeholderColor;
+            Color triangleColor = _settings.DarkTheme ? Color.FromArgb(210, 210, 210) : Color.FromArgb(150, 150, 150);
+            using (var brush = new SolidBrush(triangleColor))
             {
                 Point[] triangle =
                 {
@@ -259,7 +307,7 @@ public sealed class HistoryForm : Form
             }
 
             using var font = new Font("Segoe UI", 10f, FontStyle.Bold);
-            TextRenderer.DrawText(g, ext.TrimStart('.').ToUpperInvariant(), font, new Point(8, 78), Color.FromArgb(200, 200, 200));
+            TextRenderer.DrawText(g, ext.TrimStart('.').ToUpperInvariant(), font, new Point(8, 78), labelColor);
         }
 
         return canvas;
